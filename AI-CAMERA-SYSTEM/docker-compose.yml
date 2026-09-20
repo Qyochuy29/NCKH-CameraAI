@@ -1,0 +1,325 @@
+
+
+# =============================================================================
+# AI-CAMERA-SYSTEM — Master Docker Compose
+# =============================================================================
+# Base configuration shared by development and production overrides.
+# Do NOT run this file directly — use docker-compose.override.yml (dev)
+# or docker-compose.prod.yml (prod) on top of this file.
+#
+# Usage (dev):  docker compose -f docker-compose.yml -f docker-compose.override.yml up
+# Usage (prod): docker compose -f docker-compose.yml -f docker-compose.prod.yml up
+# Shortcut:     make up  /  make prod-up
+# =============================================================================
+
+# ---------------------------------------------------------------------------
+# Named volumes
+# ---------------------------------------------------------------------------
+volumes:
+  postgres_data:
+    driver: local
+  neo4j_data:
+    driver: local
+  neo4j_logs:
+    driver: local
+  redis_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+  yolo_weights:
+    driver: local
+  nginx_logs:
+    driver: local
+  minio_data:
+    driver: local
+
+# ---------------------------------------------------------------------------
+# Networks — layered internal topology
+# ---------------------------------------------------------------------------
+networks:
+  # Faces the Nginx gateway; only gateway-aware services join this
+  gateway:
+    driver: bridge
+    name: acs_gateway
+
+  # All backend-adjacent services; no direct external access
+  backend-net:
+    driver: bridge
+    name: acs_backend
+    internal: true
+
+  # AI inference pipeline: AI-Service ↔ RabbitMQ ↔ Redis
+  ai-net:
+    driver: bridge
+    name: acs_ai
+    internal: true
+
+  # Data persistence layer: Backend ↔ Postgres ↔ Neo4j
+  data-net:
+    driver: bridge
+    name: acs_data
+    internal: true
+
+# ---------------------------------------------------------------------------
+# Services
+# ---------------------------------------------------------------------------
+services:
+
+  # ── NGINX Gateway ────────────────────────────────────────────────────────
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: acs_nginx
+    ports:
+      - "${NGINX_HTTP_PORT:-80}:80"
+      - "${NGINX_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+      - nginx_logs:/var/log/nginx
+    networks:
+      - gateway
+    depends_on:
+      - frontend
+      - backend
+      - ai-service
+      - rabbitmq
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ── Frontend — React + TypeScript (Vite → Nginx serve) ───────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development        # override target in prod compose
+    container_name: acs_frontend
+    environment:
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL}
+      - VITE_WS_BASE_URL=${VITE_WS_BASE_URL}
+    networks:
+      - gateway
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # ── Backend — ASP.NET Core Web API ────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development        # override target in prod compose
+    # container_name omitted intentionally: prod compose sets replicas: 2,
+    # which requires Docker to generate unique names per instance.
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_URLS=http://+:5000
+      - ConnectionStrings__PostgreSQL=${DATABASE_URL}
+      - ConnectionStrings__Redis=${REDIS_CONN_STRING}
+      - ConnectionStrings__Neo4j=${NEO4J_URI}
+      - ConnectionStrings__RabbitMQ=amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@${RABBITMQ_HOST}:${RABBITMQ_AMQP_PORT}/${RABBITMQ_VHOST}
+      - Jwt__SecretKey=${JWT_SECRET_KEY}
+      - Jwt__Issuer=${JWT_ISSUER}
+      - Jwt__Audience=${JWT_AUDIENCE}
+      - Jwt__ExpiryMinutes=${JWT_EXPIRY_MINUTES}
+      - AiService__BaseUrl=${AI_SERVICE_BASE_URL}
+      - Neo4j__Username=${NEO4J_USER}
+      - Neo4j__Password=${NEO4J_PASSWORD}
+    networks:
+      - gateway
+      - backend-net
+      - data-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ── AI Service — FastAPI + YOLO + OpenCV ─────────────────────────────────
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+      target: development        # override target in prod compose
+    container_name: acs_ai_service
+    environment:
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - LOG_LEVEL=${AI_LOG_LEVEL:-info}
+      - AI_WORKERS=${AI_WORKERS:-2}
+      - YOLO_MODEL_PATH=${YOLO_MODEL_PATH}
+      - YOLO_CONFIDENCE_THRESHOLD=${YOLO_CONFIDENCE_THRESHOLD}
+      - PERSON_CONFIDENCE_THRESHOLD=${PERSON_CONFIDENCE_THRESHOLD:-0.45}
+      - PHONE_CONFIDENCE_THRESHOLD=${PHONE_CONFIDENCE_THRESHOLD:-0.20}
+      - INFERENCE_IMAGE_SIZE=${INFERENCE_IMAGE_SIZE:-768}
+      - YOLO_IOU_THRESHOLD=${YOLO_IOU_THRESHOLD}
+      - YOLO_DEVICE=${YOLO_DEVICE:-cpu}
+      - MAX_FRAME_WIDTH=${MAX_FRAME_WIDTH:-1280}
+      - MAX_FRAME_HEIGHT=${MAX_FRAME_HEIGHT:-720}
+      - FRAME_SKIP_INTERVAL=${FRAME_SKIP_INTERVAL:-3}
+      - POSTGRES_URL=${DATABASE_URL}
+      - REDIS_URL=${REDIS_URL}
+      - RABBITMQ_URL=${RABBITMQ_URL}
+      - RABBITMQ_EXCHANGE_FRAMES=${RABBITMQ_EXCHANGE_FRAMES}
+      - RABBITMQ_EXCHANGE_RESULTS=${RABBITMQ_EXCHANGE_RESULTS}
+      - RABBITMQ_QUEUE_DETECT=${RABBITMQ_QUEUE_DETECT}
+      - RABBITMQ_QUEUE_PERSIST=${RABBITMQ_QUEUE_PERSIST}
+      # JWT — phải khớp hoàn toàn với backend để xác thực token
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - JWT_ISSUER=${JWT_ISSUER}
+      - JWT_AUDIENCE=${JWT_AUDIENCE}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    volumes:
+      - yolo_weights:/app/weights
+    networks:
+      - gateway
+      - backend-net
+      - ai-net
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: acs_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - data-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ── Neo4j ─────────────────────────────────────────────────────────────────
+  neo4j:
+    image: neo4j:5.18-community
+    container_name: acs_neo4j
+    environment:
+      NEO4J_AUTH: ${NEO4J_USER}/${NEO4J_PASSWORD}
+      NEO4J_PLUGINS: '["apoc"]'
+      NEO4J_dbms_security_procedures_unrestricted: apoc.*
+      NEO4J_dbms_connector_bolt_listen__address: 0.0.0.0:7687
+      NEO4J_dbms_connector_http_listen__address: 0.0.0.0:7474
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+      - ./database/neo4j/init:/var/lib/neo4j/import
+    networks:
+      - data-net
+    healthcheck:
+      test: ["CMD", "cypher-shell", "-u", "${NEO4J_USER}", "-p", "${NEO4J_PASSWORD}", "RETURN 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── Redis ─────────────────────────────────────────────────────────────────
+  redis:
+    image: redis:7.2-alpine
+    container_name: acs_redis
+    command: >
+      redis-server /etc/redis/redis.conf
+      --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+      - ./database/redis/redis.conf:/etc/redis/redis.conf:ro
+    networks:
+      - backend-net
+      - ai-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── RabbitMQ ──────────────────────────────────────────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: acs_rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./docker/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./docker/rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    networks:
+      - gateway
+      - backend-net
+      - ai-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── MinIO Object Storage (S3 Compatible) ──────────────────────────────────
+  minio:
+    image: quay.io/minio/minio:RELEASE.2024-06-13T22-53-53Z
+    container_name: acs_minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    networks:
+      - data-net
+      - backend-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # ?? MediaMTX - RTSP / WebRTC Gateway
+  mediamtx:
+    image: bluenviron/mediamtx:latest-ffmpeg
+    container_name: acs_mediamtx
+    environment:
+      - MTX_WEBRTCADDITIONALHOSTS=localhost
+    networks:
+      - gateway
+      - ai-net
+    restart: unless-stopped

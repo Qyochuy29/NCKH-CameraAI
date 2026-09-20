@@ -1,0 +1,40 @@
+# =============================================================================
+# AI-CAMERA-SYSTEM — AI Service Python Dependencies
+# =============================================================================
+
+# ── Web Framework ─────────────────────────────────────────────────────────────
+fastapi==0.111.0
+uvicorn[standard]==0.30.1
+python-multipart==0.0.9         # For file/frame uploads
+
+# ── AI / Computer Vision ──────────────────────────────────────────────────────
+ultralytics==8.2.18             # YOLOv8/v11 unified package
+lapx==0.5.5                     # Required by Ultralytics for ByteTrack
+opencv-python-headless==4.9.0.80  # Headless (no GUI deps needed in Docker)
+numpy==1.26.4
+Pillow==10.3.0
+
+# ── Messaging ─────────────────────────────────────────────────────────────────
+aio-pika==9.4.1                 # Async RabbitMQ client (asyncio-native)
+
+# ── Cache ─────────────────────────────────────────────────────────────────────
+redis[asyncio]==5.0.4           # Async Redis client
+
+# ── Database (direct writes for detection results) ────────────────────────────
+asyncpg==0.29.0                 # Async PostgreSQL driver
+sqlalchemy[asyncio]==2.0.30
+
+# ── Configuration ─────────────────────────────────────────────────────────────
+pydantic==2.7.1
+pydantic-settings==2.2.1        # Settings from environment variables
+
+# ── HTTP Client (for calling backend callback) ────────────────────────────────
+httpx==0.27.0
+
+# ── Observability ─────────────────────────────────────────────────────────────
+prometheus-fastapi-instrumentator==7.0.0
+structlog==24.1.0
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-jose[cryptography]==3.3.0  # JWT decode for internal auth
+tenacity==8.3.0                   # Retry logic

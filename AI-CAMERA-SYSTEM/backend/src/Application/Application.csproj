@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>AiCameraSystem.Application</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- FluentValidation -->
+    <PackageReference Include="FluentValidation"                           Version="11.*" />
+    <PackageReference Include="FluentValidation.AspNetCore"                Version="11.*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\Domain.csproj" />
+  </ItemGroup>
+
+</Project>

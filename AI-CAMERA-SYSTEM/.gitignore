@@ -1,0 +1,74 @@
+# =============================================================================
+# AI-CAMERA-SYSTEM — .gitignore
+# =============================================================================
+
+# ---- Secrets & Env ----
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+*.crt
+docker/nginx/ssl/*.crt
+docker/nginx/ssl/*.key
+
+# ---- YOLO Weights ----
+ai-service/weights/
+*.pt
+*.onnx
+*.engine
+
+# ---- Node / Frontend ----
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/coverage/
+*.tsbuildinfo
+
+# ---- .NET / Backend ----
+backend/src/**/bin/
+backend/src/**/obj/
+backend/**/*.user
+backend/.vs/
+backend/*.suo
+*.ncrunchproject
+
+# ---- Python / AI Service ----
+ai-service/.venv/
+ai-service/__pycache__/
+ai-service/**/__pycache__/
+ai-service/**/*.pyc
+ai-service/**/*.pyo
+ai-service/.pytest_cache/
+ai-service/htmlcov/
+ai-service/.coverage
+ai-service/dist/
+ai-service/*.egg-info/
+
+# ---- Database volumes (local dev mounts) ----
+database/postgres/data/
+database/neo4j/data/
+database/neo4j/logs/
+database/redis/data/
+
+# ---- Logs ----
+logs/
+*.log
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- IDE ----
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# ---- Docker ----
+.docker/
+
+# ---- Temporary ----
+tmp/
+temp/

@@ -1,0 +1,20 @@
+// =============================================================================
+// API Controllers — stub registration file
+// Controllers will be added per feature during business logic implementation.
+// =============================================================================
+//
+// Planned controllers:
+//   AuthController       — POST /auth/login, POST /auth/refresh, POST /auth/logout
+//   CamerasController    — CRUD cameras + stream management
+//   DetectionsController — Query detection history, statistics
+//   AlertsController     — List, acknowledge, resolve alerts
+//   LocationsController  — CRUD monitoring locations
+//   UsersController      — User management (admin only)
+//   DashboardController  — Aggregated KPIs and analytics
+//
+// SignalR Hubs:
+//   AlertHub             — Real-time alert push to connected clients
+
+namespace AiCameraSystem.API.Controllers;
+
+// Placeholder namespace — individual controller files live in this folder.

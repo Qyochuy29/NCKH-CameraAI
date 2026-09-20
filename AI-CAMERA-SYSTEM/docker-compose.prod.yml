@@ -1,0 +1,109 @@
+version: "3.9"
+
+# =============================================================================
+# AI-CAMERA-SYSTEM — Production Overrides
+# =============================================================================
+# Applied on top of docker-compose.yml for production deployments.
+# Key changes from base:
+#   - Uses production build targets (optimised, no dev tools)
+#   - Resource limits enforced
+#   - No debug ports exposed
+#   - Restart policy = always
+#   - Read-only filesystems where possible
+#   - Neo4j and RabbitMQ management ports NOT exposed externally
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Shortcut: make prod-up
+# =============================================================================
+
+services:
+
+  # ── Frontend — pre-built static files served by Nginx ─────────────────────
+  frontend:
+    build:
+      target: production
+    environment:
+      - NODE_ENV=production
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+    restart: always
+
+  # ── Backend ────────────────────────────────────────────────────────────────
+  backend:
+    build:
+      target: production
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 512M
+      replicas: 2                     # Scale horizontally behind Nginx
+    restart: always
+
+  # ── AI Service ────────────────────────────────────────────────────────────
+  ai-service:
+    build:
+      target: production
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${AI_WORKERS:-4} --log-level info
+    deploy:
+      resources:
+        limits:
+          cpus: "2.00"
+          memory: 2G
+    restart: always
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────────
+  postgres:
+    # No port exposed — only reachable via data-net
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 1G
+    restart: always
+
+  # ── Neo4j — management port NOT exposed in production ─────────────────────
+  neo4j:
+    ports: !reset []                  # Remove dev port mappings
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 1G
+    restart: always
+
+  # ── Redis ─────────────────────────────────────────────────────────────────
+  redis:
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    restart: always
+
+  # ── RabbitMQ — management port NOT exposed in production ──────────────────
+  rabbitmq:
+    ports: !reset []                  # Remove dev management UI port
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+    restart: always
+
+  # ── Nginx — TLS termination in production ─────────────────────────────────
+  nginx:
+    volumes:
+      - ./docker/nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+      - nginx_logs:/var/log/nginx
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 128M
+    restart: always

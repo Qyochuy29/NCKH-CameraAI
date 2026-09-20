@@ -1,0 +1,8 @@
+{
+  "confidenceThreshold": 0.25,
+  "alertCooldown": 3,
+  "frameSkip": 3,
+  "emailNotification": false,
+  "soundNotification": true,
+  "processingMode": "Balanced"
+}

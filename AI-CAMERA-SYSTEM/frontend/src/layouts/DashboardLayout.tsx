@@ -1,0 +1,106 @@
+import React, { useState } from 'react';
+import { Layout, Menu, Dropdown, Avatar, Tooltip } from 'antd';
+import type { MenuProps } from 'antd';
+import { Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { 
+  LayoutDashboard, 
+  Video, 
+  History, 
+  AlertTriangle, 
+  Cctv, 
+  Users, 
+  Settings,
+  LogOut,
+  User
+  , Bell, ChevronRight
+} from 'lucide-react';
+import { useAuthStore } from '../store/authStore';
+import { RealtimeNotifier } from '../components/RealtimeNotifier';
+
+const { Header, Sider, Content } = Layout;
+
+export const DashboardLayout: React.FC = () => {
+  const [collapsed, setCollapsed] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, logout } = useAuthStore();
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  const menuItems: MenuProps['items'] = [
+    { key: '/', icon: <LayoutDashboard size={17} />, label: 'Overview' },
+    { key: '/live', icon: <Video size={17} />, label: 'Live monitoring' },
+    { key: '/history', icon: <History size={17} />, label: 'Detection history' },
+    { key: '/alerts', icon: <AlertTriangle size={17} />, label: 'Alert center' },
+    { type: 'divider' } as const,
+    { key: '/cameras', icon: <Cctv size={17} />, label: 'Cameras' },
+    { key: '/users', icon: <Users size={17} />, label: 'Users' },
+    { key: '/settings', icon: <Settings size={17} />, label: 'Settings' },
+  ];
+
+  const userMenu: MenuProps = {
+    items: [
+      { key: 'profile', icon: <User size={16} />, label: 'Profile' },
+      { type: 'divider' },
+      { key: 'logout', icon: <LogOut size={16} />, label: 'Logout', onClick: handleLogout, danger: true },
+    ]
+  };
+
+  return (
+    <Layout className="app-shell d-flex min-vh-100">
+      <RealtimeNotifier />
+      <Sider 
+        collapsible 
+        collapsed={collapsed} 
+        onCollapse={(value) => setCollapsed(value)}
+        className="app-sidebar"
+        width={260}
+      >
+        <div className="app-brand d-flex align-items-center">
+          <img src="/login-logo.png" alt="AI Secure" className="app-brand-logo" />
+          {!collapsed && <div><strong>AI Secure</strong><span>camera intelligence</span></div>}
+        </div>
+        {!collapsed && <div className="sidebar-label">Workspace</div>}
+        <div className="sidebar-menu-wrap">
+          <Menu
+            theme="light"
+            mode="inline"
+            selectedKeys={[location.pathname === '/' ? '/' : `/${location.pathname.split('/')[1]}`]}
+            items={menuItems}
+            onClick={({ key }) => navigate(key)}
+            className="app-menu"
+          />
+        </div>
+        {!collapsed && <div className="sidebar-status">
+          <span className="status-dot online" />
+          <div><strong>System operational</strong><span>All services connected</span></div>
+        </div>}
+      </Sider>
+      
+      <Layout className="flex-grow-1">
+        <Header className="app-header">
+          <div className="header-context">
+            <span>Workspace</span><ChevronRight size={14} /><strong>{location.pathname === '/' ? 'Overview' : location.pathname.slice(1).replace('-', ' ')}</strong>
+          </div>
+          <div className="header-actions">
+            <div className="header-health"><span className="status-dot online" /> AI engine online</div>
+            <Tooltip title="Notifications"><button className="header-icon"><Bell size={17} /><i /></button></Tooltip>
+            <Dropdown menu={userMenu} placement="bottomRight" arrow>
+              <div className="header-user-badge">
+                <Avatar size={34} className="user-avatar">{user?.fullName?.charAt(0) || 'A'}</Avatar>
+                <div><strong>{user?.fullName || 'Admin User'}</strong><span>{user?.role || 'ADMIN'}</span></div>
+              </div>
+            </Dropdown>
+          </div>
+        </Header>
+        
+        <Content className="app-content container-fluid">
+          <Outlet />
+        </Content>
+      </Layout>
+    </Layout>
+  );
+};

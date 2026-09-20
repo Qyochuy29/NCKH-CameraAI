@@ -1,0 +1,86 @@
+
+
+# =============================================================================
+# AI-CAMERA-SYSTEM — Development Overrides
+# =============================================================================
+# Applied on top of docker-compose.yml for local development.
+# Enables: hot-reload, debug ports, volume mounts for live code editing.
+# Usage: docker compose -f docker-compose.yml -f docker-compose.override.yml up
+# Shortcut: make up
+# =============================================================================
+
+services:
+
+  # ── Frontend — Vite dev server with HMR ───────────────────────────────────
+  frontend:
+    build:
+      target: development
+    command: npm run dev -- --host 0.0.0.0 --port 3000
+    volumes:
+      - ./frontend:/app:cached
+      - /app/node_modules           # anonymous volume to preserve container node_modules
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=development
+      - CHOKIDAR_USEPOLLING=true    # Needed for file-watching inside Docker on Windows/Mac
+
+  # ── Backend — .NET hot-reload with dotnet watch ───────────────────────────
+  backend:
+    build:
+      target: development
+    command: dotnet watch run --project src/API --no-launch-profile
+    volumes:
+      - ./backend:/app:cached
+      - /app/src/API/bin
+      - /app/src/API/obj
+    ports:
+      - "${BACKEND_PORT:-5000}:5000"
+      - "5001:5001"                  # HTTPS (optional dev HTTPS)
+    environment:
+      - DOTNET_USE_POLLING_FILE_WATCHER=true
+
+  # ── AI Service — Uvicorn with --reload ────────────────────────────────────
+  ai-service:
+    build:
+      target: development
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --log-level debug
+    volumes:
+      - ./ai-service:/app:cached
+      - yolo_weights:/app/weights
+    ports:
+      - "${AI_SERVICE_PORT:-8000}:8000"
+
+  # ── PostgreSQL — expose port for local DB tools (pgAdmin, DBeaver, etc.) ──
+  postgres:
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  # ── Redis — expose for local inspection (redis-cli, RedisInsight) ─────────
+  redis:
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+
+  # ── RabbitMQ ──
+  rabbitmq:
+    ports:
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+
+  # ── Neo4j ──
+  neo4j:
+    ports:
+      - "${NEO4J_HTTP_PORT:-7474}:7474"
+      - "${NEO4J_BOLT_PORT:-7687}:7687"
+
+  # ── MinIO ──
+  minio:
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+
+  # ── MediaMTX ──
+  mediamtx:
+    ports:
+      - "8554:8554" # RTSP
+      - "8889:8889" # WebRTC
+      - "8888:8888" # HLS
