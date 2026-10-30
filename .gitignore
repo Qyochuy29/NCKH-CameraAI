@@ -1,0 +1,17 @@
+# Local backups and browser test profiles stay on this PC.
+/local-backups/
+/login-check-browser/
+/website-audit-browser/
+/website-audit*-results.json
+
+# Local credentials, runtime data and generated artifacts.
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+*.pfx
+*.p12
+*.dump
+node_modules/
+__pycache__/

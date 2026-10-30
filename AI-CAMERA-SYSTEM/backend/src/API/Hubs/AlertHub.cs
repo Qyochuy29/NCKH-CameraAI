@@ -13,6 +13,7 @@ public interface IAlertHubClient
 {
     Task ReceiveDetection(DetectionDto detection);
     Task ReceiveAlert(AlertDto alert);
+    Task AlertUpdated(AlertDto alert);
     Task SystemNotification(string message);
 }
 

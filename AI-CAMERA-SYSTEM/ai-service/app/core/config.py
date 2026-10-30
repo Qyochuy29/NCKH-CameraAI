@@ -21,6 +21,9 @@ class Settings(BaseSettings):
 
     cors_allowed_origins: str = "*"
     max_cameras: int = 10
+    backend_base_url: str = "http://127.0.0.1:5000"
+    ai_event_ingest_secret: str = ""
+    alert_outbox_directory: str = "data/incident-outbox"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

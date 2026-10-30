@@ -8,6 +8,7 @@ import { useAuthStore } from '../store/authStore';
 const { Option } = Select;
 
 import LocalWebcamStream from '../components/LocalWebcamStream';
+import { unlockAlertSound } from '../services/alertSound';
 
 // Real-time camera stream component using WebRTC and WebSocket
 const CameraStream: React.FC<{ camera: any, active: boolean }> = ({ camera, active }) => {
@@ -212,7 +213,7 @@ const LiveMonitoringPage: React.FC = () => {
   });
 
   // Safe access: camerasResponse có thể undefined khi React Query chưa fetch xong
-  const cameras = camerasResponse?.items ?? [];
+  const cameras = (camerasResponse?.items ?? []).filter((camera: { sourceType?: string }) => camera.sourceType !== 'Webcam');
 
   return (
     <div className="space-y-4">
@@ -233,7 +234,7 @@ const LiveMonitoringPage: React.FC = () => {
             type={useWebcam ? "primary" : "default"} 
             danger={useWebcam}
             icon={useWebcam ? <VideoOff size={16} /> : <Video size={16} />}
-            onClick={() => setUseWebcam(!useWebcam)}
+            onClick={() => { unlockAlertSound(); setUseWebcam(!useWebcam); }}
           >
             {useWebcam ? "Stop Webcam" : "Test Webcam"}
           </Button>

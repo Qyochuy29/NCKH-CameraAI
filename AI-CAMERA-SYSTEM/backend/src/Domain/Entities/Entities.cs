@@ -141,7 +141,10 @@ public class Camera : BaseEntity, IAggregateRoot
 {
     public string       Name              { get; protected set; } = default!;
     public string       Location          { get; protected set; } = default!;
-    public string       RtspUrl           { get; protected set; } = default!;
+    public string?      RtspUrl           { get; protected set; }
+    public string       SourceType        { get; protected set; } = "Rtsp";
+    public Guid?        OwnerUserId       { get; protected set; }
+    public Guid?        SourceKey         { get; protected set; }
     public CameraStatus Status            { get; protected set; } = CameraStatus.Offline;
     public int          Fps               { get; protected set; } = 25;
     public int?         ResolutionWidth   { get; protected set; }
@@ -174,9 +177,19 @@ public class Camera : BaseEntity, IAggregateRoot
         };
     }
 
+    public static Camera CreateWebcam(string name, Guid ownerUserId, Guid sourceKey)
+    {
+        if (ownerUserId == Guid.Empty || sourceKey == Guid.Empty) throw new ArgumentException("Webcam identity is required");
+        return new Camera { Id = Guid.NewGuid(), Name = name.Trim(), Location = "Webcam trình duyệt",
+            SourceType = "Webcam", OwnerUserId = ownerUserId, SourceKey = sourceKey,
+            Fps = 10, Status = CameraStatus.Online, LastSeenAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+    }
+
     public void Update(string name, string location, string rtspUrl, int fps, string? description,
                        int? resWidth, int? resHeight)
     {
+        if (SourceType == "Webcam") throw new InvalidOperationException("Webcam sources are managed from the browser");
         Name             = name.Trim();
         Location         = location.Trim();
         RtspUrl          = rtspUrl.Trim();
@@ -208,6 +221,17 @@ public class Detection : BaseEntity
     public long?       FrameNumber  { get; protected set; }
     public int?        TrackId      { get; protected set; }
     public string?     RawFrameUrl  { get; protected set; }
+    public DateTime?   StartedAt    { get; protected set; }
+    public DateTime?   LastSeenAt   { get; protected set; }
+    public DateTime?   EndedAt      { get; protected set; }
+
+    public void UpdateIncident(DateTime startedAt, DateTime lastSeenAt, DateTime? endedAt = null)
+    {
+        StartedAt ??= startedAt;
+        if (LastSeenAt is null || lastSeenAt > LastSeenAt) LastSeenAt = lastSeenAt;
+        if (endedAt.HasValue && (EndedAt is null || endedAt > EndedAt)) EndedAt = endedAt;
+        SetUpdated();
+    }
 
     // Navigation
     public Camera  Camera { get; protected set; } = default!;
@@ -292,7 +316,7 @@ public class Alert : BaseEntity, IAggregateRoot
 
     public void Resolve(Guid userId, string? note = null)
     {
-        if (Status == AlertStatus.Resolved) throw new InvalidOperationException("Alert is already resolved");
+        if (Status is AlertStatus.Resolved or AlertStatus.Dismissed) throw new InvalidOperationException("Alert is already closed");
         Status         = AlertStatus.Resolved;
         ResolvedBy     = userId;
         ResolvedAt     = DateTime.UtcNow;
@@ -300,9 +324,14 @@ public class Alert : BaseEntity, IAggregateRoot
         SetUpdated();
     }
 
-    public void Dismiss()
+    public void Dismiss(Guid? userId = null)
     {
+        if (Status is not (AlertStatus.Open or AlertStatus.Acknowledged))
+            throw new InvalidOperationException("Only active alerts can be marked as a false detection");
         Status = AlertStatus.Dismissed;
+        ResolvedBy = userId;
+        ResolvedAt = DateTime.UtcNow;
+        ResolutionNote = "Người vận hành xác nhận nhận diện nhầm";
         SetUpdated();
     }
 }

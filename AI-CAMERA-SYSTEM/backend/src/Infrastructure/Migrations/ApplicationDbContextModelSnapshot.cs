@@ -17,7 +17,7 @@ namespace AiCameraSystem.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.31")
+                .HasAnnotation("ProductVersion", "8.0.33")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -198,6 +198,10 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
                     b.Property<int?>("ResolutionHeight")
                         .HasColumnType("integer")
                         .HasColumnName("resolution_height");
@@ -207,9 +211,20 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .HasColumnName("resolution_width");
 
                     b.Property<string>("RtspUrl")
-                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("rtsp_url");
+
+                    b.Property<Guid?>("SourceKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_key");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Rtsp")
+                        .HasColumnName("source_type");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -229,6 +244,9 @@ namespace AiCameraSystem.Infrastructure.Migrations
 
                     b.HasIndex("Status")
                         .HasDatabaseName("idx_cameras_status");
+
+                    b.HasIndex("OwnerUserId", "SourceKey")
+                        .IsUnique();
 
                     b.ToTable("cameras", (string)null);
                 });
@@ -263,6 +281,10 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
                     b.Property<Guid>("EventId")
                         .HasColumnType("uuid")
                         .HasColumnName("event_id");
@@ -274,6 +296,10 @@ namespace AiCameraSystem.Infrastructure.Migrations
                     b.Property<string>("ImageUrl")
                         .HasColumnType("text")
                         .HasColumnName("image_url");
+
+                    b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_seen_at");
 
                     b.Property<string>("ObjectType")
                         .IsRequired()
@@ -293,6 +319,10 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("saved_at");
 
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
                     b.Property<int?>("TrackId")
                         .HasColumnType("integer")
                         .HasColumnName("track_id");
@@ -309,6 +339,9 @@ namespace AiCameraSystem.Infrastructure.Migrations
 
                     b.HasIndex("CameraId")
                         .HasDatabaseName("idx_detections_camera_id");
+
+                    b.HasIndex("EventId")
+                        .IsUnique();
 
                     b.HasIndex("CameraId", "AiDetectedAt")
                         .IsDescending(false, true)
@@ -460,6 +493,14 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.Camera", b =>
+                {
+                    b.HasOne("AiCameraSystem.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("AiCameraSystem.Domain.Entities.Detection", b =>

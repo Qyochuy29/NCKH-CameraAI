@@ -125,6 +125,8 @@ public class CamerasController : ControllerBase
         var camera = await _cameras.GetByIdAsync(id, ct);
         if (camera == null) return NotFound(ApiResponse.Fail("Camera not found"));
 
+        if (camera.SourceType == "Webcam") return BadRequest(ApiResponse.Fail("Bật webcam từ trang Live Monitoring trên laptop nguồn."));
+
         try
         {
             var client = _httpClientFactory.CreateClient();

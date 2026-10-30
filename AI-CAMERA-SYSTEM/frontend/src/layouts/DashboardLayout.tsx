@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layout, Menu, Dropdown, Avatar, Tooltip } from 'antd';
+import { Layout, Menu, Dropdown, Avatar } from 'antd';
 import type { MenuProps } from 'antd';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { 
@@ -12,10 +12,12 @@ import {
   Settings,
   LogOut,
   User
-  , Bell, ChevronRight
+  , ChevronRight
 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { RealtimeNotifier } from '../components/RealtimeNotifier';
+import NotificationBell from '../components/NotificationBell';
+import { useQuery } from '@tanstack/react-query';
 
 const { Header, Sider, Content } = Layout;
 
@@ -24,6 +26,19 @@ export const DashboardLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuthStore();
+  const aiHealth = useQuery({
+    queryKey: ['ai-health'],
+    queryFn: async () => {
+      const response = await fetch('/ai/health', { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('AI health unavailable');
+      return response.json() as Promise<{ webcam_preview: string; event_broker_connected: boolean; device?: string; model?: string }>;
+    },
+    refetchInterval: 10000,
+    retry: false,
+  });
+  const aiReady = !aiHealth.isError && aiHealth.data?.webcam_preview === 'ready';
+  const aiStatus = aiHealth.isPending ? 'Đang kiểm tra AI' : aiReady
+    ? `AI sẵn sàng · ${aiHealth.data?.device?.startsWith('cuda') ? 'GPU' : 'CPU'}` : 'Chưa kết nối được AI';
 
   const handleLogout = () => {
     logout();
@@ -75,8 +90,8 @@ export const DashboardLayout: React.FC = () => {
           />
         </div>
         {!collapsed && <div className="sidebar-status">
-          <span className="status-dot online" />
-          <div><strong>System operational</strong><span>All services connected</span></div>
+          <span className={`status-dot ${aiReady ? 'online' : ''}`} />
+          <div><strong>{aiStatus}</strong><span>{aiReady ? 'Webcam preview ready' : 'Kiểm tra kết nối máy chủ'}</span></div>
         </div>}
       </Sider>
       
@@ -86,8 +101,8 @@ export const DashboardLayout: React.FC = () => {
             <span>Workspace</span><ChevronRight size={14} /><strong>{location.pathname === '/' ? 'Overview' : location.pathname.slice(1).replace('-', ' ')}</strong>
           </div>
           <div className="header-actions">
-            <div className="header-health"><span className="status-dot online" /> AI engine online</div>
-            <Tooltip title="Notifications"><button className="header-icon"><Bell size={17} /><i /></button></Tooltip>
+            <div className="header-health"><span className={`status-dot ${aiReady ? 'online' : ''}`} /> {aiStatus}</div>
+            <NotificationBell />
             <Dropdown menu={userMenu} placement="bottomRight" arrow>
               <div className="header-user-badge">
                 <Avatar size={34} className="user-avatar">{user?.fullName?.charAt(0) || 'A'}</Avatar>

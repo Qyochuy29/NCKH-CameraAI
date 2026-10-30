@@ -31,10 +31,16 @@ backend/src/**/obj/
 backend/**/*.user
 backend/.vs/
 backend/*.suo
+backend/.tools/
+local-data/
+ai-service/data/
+backend/**/bin-alert-build/
+backend/**/App_Data/
 *.ncrunchproject
 
 # ---- Python / AI Service ----
 ai-service/.venv/
+ai-service/.venv-gpu/
 ai-service/__pycache__/
 ai-service/**/__pycache__/
 ai-service/**/*.pyc

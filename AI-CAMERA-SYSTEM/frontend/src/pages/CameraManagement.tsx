@@ -102,6 +102,7 @@ const CameraManagementPage: React.FC = () => {
   const columns = [
     { title: 'Name', dataIndex: 'name', key: 'name' },
     { title: 'Location', dataIndex: 'location', key: 'location' },
+    { title: 'Nguồn', dataIndex: 'sourceType', render: (value: string) => value === 'Webcam' ? 'Webcam trình duyệt' : 'Camera RTSP' },
     { title: 'RTSP URL', dataIndex: 'rtspUrl', key: 'rtspUrl', render: (val: string) => <span className="font-mono text-xs text-gray-400">{val}</span> },
     { title: 'FPS', dataIndex: 'fps', key: 'fps' },
     { 
@@ -122,6 +123,7 @@ const CameraManagementPage: React.FC = () => {
             icon={<Play size={16} />} 
             className="text-green-500" 
             title="Start AI"
+            disabled={record.sourceType === 'Webcam'}
             onClick={() => handleStartAi(record.id)} 
           />
           <Button 
@@ -129,11 +131,13 @@ const CameraManagementPage: React.FC = () => {
             icon={<Square size={16} />} 
             className="text-yellow-500" 
             title="Stop AI"
+            disabled={record.sourceType === 'Webcam'}
             onClick={() => handleStopAi(record.id)} 
           />
           <Button 
             type="text" 
             icon={<Edit size={16} />} 
+            disabled={record.sourceType === 'Webcam'}
             className="text-ai-blue" 
             onClick={() => handleEdit(record)} 
           />

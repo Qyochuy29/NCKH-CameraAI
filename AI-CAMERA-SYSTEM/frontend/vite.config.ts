@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { readFileSync } from 'node:fs'
 
 const toProxyOrigin = (value: string | undefined, fallback: string) => {
   if (!value || value === 'null' || value === 'undefined') return fallback
@@ -14,10 +15,10 @@ const toProxyOrigin = (value: string | undefined, fallback: string) => {
   }
 }
 
-const apiProxyTarget  = toProxyOrigin(process.env.VITE_API_BASE_URL, 'http://backend:5000')
-const wsProxyTarget   = toProxyOrigin(process.env.VITE_WS_BASE_URL,  'ws://backend:5000')
-const aiProxyTarget   = toProxyOrigin(process.env.VITE_AI_BASE_URL,  'http://ai-service:8000')
-const whepProxyTarget = toProxyOrigin(process.env.VITE_WHEP_BASE_URL, 'http://mediamtx:8889')
+const apiProxyTarget  = toProxyOrigin(process.env.VITE_API_PROXY_TARGET || process.env.VITE_API_BASE_URL, 'http://backend:5000')
+const wsProxyTarget   = toProxyOrigin(process.env.VITE_WS_PROXY_TARGET || process.env.VITE_WS_BASE_URL,  'ws://backend:5000')
+const aiProxyTarget   = toProxyOrigin(process.env.VITE_AI_PROXY_TARGET || process.env.VITE_AI_BASE_URL,  'http://ai-service:8000')
+const whepProxyTarget = toProxyOrigin(process.env.VITE_WHEP_PROXY_TARGET || process.env.VITE_WHEP_BASE_URL, 'http://mediamtx:8889')
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -30,11 +31,16 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 3000,
+    https: process.env.VITE_HTTPS_CERT && process.env.VITE_HTTPS_KEY ? {
+      cert: readFileSync(process.env.VITE_HTTPS_CERT),
+      key: readFileSync(process.env.VITE_HTTPS_KEY),
+    } : undefined,
     // Proxy API calls to the backend during development (without Nginx)
     proxy: {
       '/api': {
         target: apiProxyTarget,
         changeOrigin: true,
+        ws: true,
       },
       '/hubs': {
         target: wsProxyTarget,

@@ -1,98 +1,70 @@
-import React, { useEffect } from 'react';
-import { App } from 'antd';
+import { useCallback, useEffect, useRef } from 'react';
+import { App, Button } from 'antd';
+import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSignalR } from '../hooks/useSignalR';
+import { useAuthStore } from '../store/authStore';
+import { AlertRecord, alertLink, alertTime, useRecentAlerts } from '../services/alerts';
+import { beepForAlert, unlockAlertSound } from '../services/alertSound';
 
-// Matches the DTOs from the backend
-interface DetectionDto {
-  id: string;
-  eventId: string;
-  cameraName?: string;
-  cameraLocation: string;
-  objectType: string;
-  confidence: number;
-  aiDetectedAt: string;
-  rabbitPublishedAt: string;
-  backendReceivedAt: string;
-  dbSavedAt: string;
-  signalRSentAt: string;
-}
-
-interface AlertDto {
-  id: string;
-  severity: string;
-  message: string;
-  detection: DetectionDto;
-}
-
-export const RealtimeNotifier: React.FC = () => {
+export const RealtimeNotifier = () => {
   const { connection, isConnected } = useSignalR();
   const { notification, message } = App.useApp();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const userId = useAuthStore(state => state.user?.id);
+  const recent = useRecentAlerts();
+  const tracker = useRef({ userId, ids: new Set<string>(), initialized: false, watermark: Date.now() });
 
   useEffect(() => {
-    if (!connection || !isConnected) return;
+    const unlock = () => unlockAlertSound();
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    return () => { window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
+  }, []);
 
-    // Listen for new high-priority alerts
-    const handleAlert = (alert: AlertDto) => {
-      const isCritical = alert.severity === 'Critical';
-      
-      notification.open({
-        message: `${alert.severity} Alert: ${alert.detection?.cameraName || 'Unknown Camera'}`,
-        description: alert.message,
-        type: isCritical ? 'error' : 'warning',
-        duration: isCritical ? 0 : 5, // Critical alerts stay open until dismissed
-        placement: 'topRight',
-        className: isCritical ? 'border-l-4 border-ai-red bg-[#1a0a0a]' : 'border-l-4 border-ai-orange bg-[#1a140a]',
-      });
-      
-      // Play a sound for critical alerts
-      if (isCritical) {
-        try {
-          // Using a valid online beep sound instead of broken base64
-          const audio = new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
-          audio.play().catch(() => console.log('Audio playback blocked by browser policy'));
-        } catch {}
-      }
+  const notify = useCallback((alert: AlertRecord, baseline = false) => {
+    if (!userId) return;
+    const key = `alert-seen-v1:${userId}`;
+    if (tracker.current.userId !== userId || !tracker.current.initialized) {
+      let stored: { ids?: string[]; watermark?: number } = {};
+      try { stored = JSON.parse(localStorage.getItem(key) || '{}'); } catch { /* Reset invalid state. */ }
+      tracker.current = { userId, initialized: true, ids: new Set(stored.ids || []), watermark: stored.watermark || tracker.current.watermark };
+    }
+    const current = tracker.current;
+    if (current.ids.has(alert.id)) return;
+    current.ids.add(alert.id);
+    const createdAt = new Date(alert.createdAt).getTime();
+    const shouldNotify = alert.status === 'Open' && (!baseline || createdAt > current.watermark);
+    if (current.ids.size > 300) current.ids.delete(current.ids.values().next().value!);
+    localStorage.setItem(key, JSON.stringify({ ids: [...current.ids], watermark: current.watermark }));
+    if (!shouldNotify) return;
+    notification.open({
+      key: alert.id, type: 'warning', placement: 'topRight', duration: 10,
+      message: `Phát hiện điện thoại · ${alert.detection?.cameraName || 'Camera'}`,
+      description: <div>{alertTime(alert.createdAt)}{alert.detection && <div>Độ tin cậy {(alert.detection.confidence * 100).toFixed(0)}%</div>}</div>,
+      btn: <Button type="primary" size="small" onClick={() => { notification.destroy(alert.id); navigate(alertLink(alert.id)); }}>Xem bằng chứng</Button>,
+    });
+    beepForAlert();
+  }, [userId, notification, navigate]);
+
+  useEffect(() => {
+    recent.data?.items.slice().reverse().forEach(alert => notify(alert, true));
+  }, [recent.data, notify]);
+
+  useEffect(() => {
+    if (!connection) return;
+    const invalidate = () => {
+      void queryClient.invalidateQueries({ queryKey: ['alerts'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['detections'] });
     };
+    const receive = (alert: AlertRecord) => { notify(alert); invalidate(); };
+    const system = (text: string) => { void message.info(text); };
+    connection.on('ReceiveAlert', receive); connection.on('AlertUpdated', invalidate); connection.on('SystemNotification', system);
+    return () => { connection.off('ReceiveAlert', receive); connection.off('AlertUpdated', invalidate); connection.off('SystemNotification', system); };
+  }, [connection, notify, queryClient, message]);
 
-    // Listen for raw detections (could be used to update live stats without popups)
-    const handleDetection = (detection: DetectionDto) => {
-      // Calculate End-to-End Latency
-      const frontendReceivedAt = Date.now();
-      const aiTime = new Date(detection.aiDetectedAt).getTime();
-      const backendTime = new Date(detection.backendReceivedAt).getTime();
-      const dbTime = new Date(detection.dbSavedAt).getTime();
-      const signalRTime = new Date(detection.signalRSentAt).getTime();
-
-      const aiToBackend = backendTime - aiTime;
-      const backendToDb = dbTime - backendTime;
-      const backendToFrontend = frontendReceivedAt - signalRTime;
-      const total = frontendReceivedAt - aiTime;
-
-      console.group(`[Latency] camera=${detection.cameraName}`);
-      console.log(`event_id=${detection.eventId}`);
-      console.log(`ai_to_backend=${aiToBackend}ms`);
-      console.log(`backend_to_db=${backendToDb}ms`);
-      console.log(`backend_to_frontend=${backendToFrontend}ms`);
-      console.log(`total=${total}ms`);
-      console.groupEnd();
-    };
-
-    // Listen for generic system notifications
-    const handleSystemNotification = (msg: string) => {
-      message.info(msg);
-    };
-
-    connection.on('ReceiveAlert', handleAlert);
-    connection.on('ReceiveDetection', handleDetection);
-    connection.on('SystemNotification', handleSystemNotification);
-
-    return () => {
-      connection.off('ReceiveAlert', handleAlert);
-      connection.off('ReceiveDetection', handleDetection);
-      connection.off('SystemNotification', handleSystemNotification);
-    };
-  }, [connection, isConnected, notification, message]);
-
-  // This component doesn't render anything visible directly
+  useEffect(() => { if (isConnected) void queryClient.invalidateQueries({ queryKey: ['alerts'] }); }, [isConnected, queryClient]);
   return null;
 };

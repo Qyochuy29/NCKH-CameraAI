@@ -1,7 +1,6 @@
 using AiCameraSystem.Application.Common.Interfaces;
 using AiCameraSystem.Application.DTOs.Alerts;
 using AiCameraSystem.Application.DTOs.Common;
-using AiCameraSystem.Application.DTOs.Common;
 using AiCameraSystem.Application.DTOs.Dashboard;
 using AiCameraSystem.Application.DTOs.Detections;
 using Microsoft.AspNetCore.Authorization;
@@ -79,8 +78,19 @@ public class DetectionsController : ControllerBase
 public class AlertsController : ControllerBase
 {
     private readonly IAlertService _alerts;
+    private readonly Microsoft.AspNetCore.SignalR.IHubContext<AiCameraSystem.API.Hubs.AlertHub, AiCameraSystem.API.Hubs.IAlertHubClient> _hub;
 
-    public AlertsController(IAlertService alerts) => _alerts = alerts;
+    public AlertsController(IAlertService alerts, Microsoft.AspNetCore.SignalR.IHubContext<AiCameraSystem.API.Hubs.AlertHub, AiCameraSystem.API.Hubs.IAlertHubClient> hub)
+    { _alerts = alerts; _hub = hub; }
+
+    [HttpPut("{id:guid}/dismiss")]
+    [Authorize(Roles = "Admin,Manager")]
+    public async Task<IActionResult> Dismiss(Guid id, CancellationToken ct)
+    {
+        var alert = await _alerts.DismissAsync(id, GetCurrentUserId(), ct);
+        await _hub.Clients.All.AlertUpdated(alert);
+        return Ok(ApiResponse<AlertDto>.Ok(alert, "Đã đánh dấu nhận diện nhầm"));
+    }
 
     /// <summary>
     /// List alerts with optional filtering by status, severity, and camera.
@@ -129,6 +139,7 @@ public class AlertsController : ControllerBase
     {
         var userId = GetCurrentUserId();
         var alert  = await _alerts.AcknowledgeAsync(id, userId, ct);
+        await _hub.Clients.All.AlertUpdated(alert);
         return Ok(ApiResponse<AlertDto>.Ok(alert, "Alert acknowledged"));
     }
 
@@ -146,6 +157,7 @@ public class AlertsController : ControllerBase
     {
         var userId = GetCurrentUserId();
         var alert  = await _alerts.ResolveAsync(id, dto, userId, ct);
+        await _hub.Clients.All.AlertUpdated(alert);
         return Ok(ApiResponse<AlertDto>.Ok(alert, "Alert resolved"));
     }
 

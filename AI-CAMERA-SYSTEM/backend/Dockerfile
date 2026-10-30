@@ -36,7 +36,7 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS development
 WORKDIR /app
 
 # Install EF Core CLI tools for running migrations inside the container
-RUN dotnet tool install --global dotnet-ef
+RUN dotnet tool install --global dotnet-ef --version '8.0.*'
 ENV PATH="${PATH}:/root/.dotnet/tools"
 
 # Copy source (will be volume-mounted in docker-compose.override.yml for hot-reload)
@@ -52,10 +52,11 @@ WORKDIR /app
 
 # Non-root user for security
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN mkdir -p /app/evidence && chown appuser:appgroup /app/evidence
 USER appuser
 
 COPY --from=build --chown=appuser:appgroup /app/publish .
 
 EXPOSE 5000
 ENV ASPNETCORE_URLS=http://+:5000
-ENTRYPOINT ["dotnet", "AI-CAMERA-SYSTEM.API.dll"]
+ENTRYPOINT ["dotnet", "API.dll"]

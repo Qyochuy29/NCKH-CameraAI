@@ -47,9 +47,10 @@ FROM base AS production
 RUN groupadd -r aiuser && useradd -r -g aiuser aiuser
 
 COPY --chown=aiuser:aiuser app/ ./app/
+RUN mkdir -p /app/incident-outbox && chown aiuser:aiuser /app/incident-outbox
 
 USER aiuser
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
-     "--workers", "4", "--log-level", "info", "--no-access-log"]
+     "--workers", "1", "--log-level", "info", "--no-access-log"]

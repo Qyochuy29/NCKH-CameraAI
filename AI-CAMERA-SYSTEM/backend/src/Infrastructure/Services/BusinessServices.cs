@@ -138,6 +138,18 @@ public class DetectionService : IDetectionService
 
 public class AlertService : IAlertService
 {
+    public async Task<AlertDto> DismissAsync(Guid id, Guid userId, CancellationToken ct = default)
+    {
+        var alert = await _uow.Alerts.GetByIdWithDetailsAsync(id, ct)
+            ?? throw new KeyNotFoundException($"Alert {id} not found");
+        alert.Dismiss(userId);
+        _uow.Alerts.Update(alert);
+        await _uow.SaveChangesAsync(ct);
+        await _audit.LogAsync(userId, AuditAction.ResolveAlert, "alert", id,
+            newValues: new { Status = "Dismissed", Note = "Nhận diện nhầm" }, ct: ct);
+        return alert.ToDto();
+    }
+
     private readonly IUnitOfWork          _uow;
     private readonly IAuditLogService     _audit;
     private readonly ILogger<AlertService> _logger;

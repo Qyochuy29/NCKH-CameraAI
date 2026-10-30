@@ -81,7 +81,12 @@ public class CameraConfiguration : IEntityTypeConfiguration<Camera>
         b.Property(e => e.Id).HasColumnName("id").HasDefaultValueSql("uuid_generate_v4()");
         b.Property(e => e.Name).HasColumnName("name").HasMaxLength(255).IsRequired();
         b.Property(e => e.Location).HasColumnName("location").HasMaxLength(500).IsRequired();
-        b.Property(e => e.RtspUrl).HasColumnName("rtsp_url").IsRequired();
+        b.Property(e => e.RtspUrl).HasColumnName("rtsp_url");
+        b.Property(e => e.SourceType).HasColumnName("source_type").HasMaxLength(20).HasDefaultValue("Rtsp");
+        b.Property(e => e.OwnerUserId).HasColumnName("owner_user_id");
+        b.Property(e => e.SourceKey).HasColumnName("source_key");
+        b.HasIndex(e => new { e.OwnerUserId, e.SourceKey }).IsUnique();
+        b.HasOne<User>().WithMany().HasForeignKey(e => e.OwnerUserId).OnDelete(DeleteBehavior.SetNull);
         b.Property(e => e.Status).HasColumnName("status")
             .HasConversion<string>().HasMaxLength(20).IsRequired();
         b.Property(e => e.Fps).HasColumnName("fps").IsRequired();
@@ -125,6 +130,10 @@ public class DetectionConfiguration : IEntityTypeConfiguration<Detection>
         b.Property(e => e.FrameNumber).HasColumnName("frame_number");
         b.Property(e => e.TrackId).HasColumnName("track_id");
         b.Property(e => e.RawFrameUrl).HasColumnName("raw_frame_url");
+        b.Property(e => e.StartedAt).HasColumnName("started_at");
+        b.Property(e => e.LastSeenAt).HasColumnName("last_seen_at");
+        b.Property(e => e.EndedAt).HasColumnName("ended_at");
+        b.HasIndex(e => e.EventId).IsUnique();
         b.Property(e => e.CreatedAt).HasColumnName("created_at");
         b.Property(e => e.UpdatedAt).HasColumnName("updated_at");
 

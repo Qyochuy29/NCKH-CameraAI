@@ -16,6 +16,10 @@
 # Named volumes
 # ---------------------------------------------------------------------------
 volumes:
+  evidence_data:
+    driver: local
+  incident_outbox:
+    driver: local
   postgres_data:
     driver: local
   neo4j_data:
@@ -126,8 +130,12 @@ services:
       - Jwt__Audience=${JWT_AUDIENCE}
       - Jwt__ExpiryMinutes=${JWT_EXPIRY_MINUTES}
       - AiService__BaseUrl=${AI_SERVICE_BASE_URL}
+      - Webcam__IngestSecret=${AI_EVENT_INGEST_SECRET}
+      - Evidence__Directory=/app/evidence
       - Neo4j__Username=${NEO4J_USER}
       - Neo4j__Password=${NEO4J_PASSWORD}
+    volumes:
+      - evidence_data:/app/evidence
     networks:
       - gateway
       - backend-net
@@ -157,6 +165,9 @@ services:
       - ENVIRONMENT=${ENVIRONMENT:-development}
       - LOG_LEVEL=${AI_LOG_LEVEL:-info}
       - AI_WORKERS=${AI_WORKERS:-2}
+      - BACKEND_BASE_URL=http://backend:5000
+      - AI_EVENT_INGEST_SECRET=${AI_EVENT_INGEST_SECRET}
+      - ALERT_OUTBOX_DIRECTORY=/app/incident-outbox
       - YOLO_MODEL_PATH=${YOLO_MODEL_PATH}
       - YOLO_CONFIDENCE_THRESHOLD=${YOLO_CONFIDENCE_THRESHOLD}
       - PERSON_CONFIDENCE_THRESHOLD=${PERSON_CONFIDENCE_THRESHOLD:-0.45}
@@ -187,6 +198,7 @@ services:
               capabilities: [gpu]
     volumes:
       - yolo_weights:/app/weights
+      - incident_outbox:/app/incident-outbox
     networks:
       - gateway
       - backend-net

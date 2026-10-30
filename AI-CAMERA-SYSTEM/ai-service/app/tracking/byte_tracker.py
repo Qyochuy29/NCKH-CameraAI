@@ -25,7 +25,7 @@ class ByteTracker:
             
         results = self.model_wrapper.model.track(
             source=frame,
-            conf=self.model_wrapper.conf_threshold,
+            conf=self.model_wrapper.candidate_confidence,
             classes=self.model_wrapper.classes,
             tracker=self.tracker_config,
             imgsz=image_size,

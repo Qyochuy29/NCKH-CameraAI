@@ -1,5 +1,6 @@
 from ultralytics import YOLO
 from structlog import get_logger
+import numpy as np
 
 log = get_logger()
 
@@ -25,10 +26,19 @@ class YoloDetector:
         threshold = self.phone_conf_threshold if class_id == self.PHONE_CLASS else self.person_conf_threshold
         return confidence >= threshold
 
-    def load(self):
+    @property
+    def candidate_confidence(self) -> float:
+        return min(self.conf_threshold, self.person_conf_threshold, self.phone_conf_threshold)
+
+    def load(self, device: str = 'cpu', image_size: int = 768):
         """Load the YOLO model."""
         log.info("Loading YOLO model...", model_path=self.model_path)
         self.model = YOLO(self.model_path)
+        # Fuse on CPU before moving to CUDA; this also avoids GPU-side startup GEMM.
+        self.model.fuse()
+        self.model(np.zeros((720, 1280, 3), dtype=np.uint8),
+                   device=device, imgsz=image_size, half=device.startswith('cuda'),
+                   conf=self.candidate_confidence, classes=self.classes, verbose=False)
         log.info("YOLO model loaded successfully")
 
     def detect(self, frame):
@@ -38,7 +48,7 @@ class YoloDetector:
             
         results = self.model(
             source=frame,
-            conf=self.conf_threshold,
+            conf=self.candidate_confidence,
             classes=self.classes,
             verbose=False
         )

@@ -11,7 +11,7 @@ public record CameraDto(
     Guid        Id,
     string      Name,
     string      Location,
-    string      RtspUrl,
+    string?     RtspUrl,
     string      Status,
     int         Fps,
     int?        ResolutionWidth,
@@ -19,7 +19,8 @@ public record CameraDto(
     string?     Description,
     DateTime?   LastSeenAt,
     DateTime    CreatedAt,
-    DateTime    UpdatedAt
+    DateTime    UpdatedAt,
+    string      SourceType
 );
 
 /// <summary>POST /api/cameras — request body.</summary>
@@ -60,6 +61,6 @@ public static class CameraMappingExtensions
         c.Status.ToString(), c.Fps,
         c.ResolutionWidth, c.ResolutionHeight,
         c.Description, c.LastSeenAt,
-        c.CreatedAt, c.UpdatedAt
+        c.CreatedAt, c.UpdatedAt, c.SourceType
     );
 }

@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
-import { Table, Tag, Image, DatePicker, Select, Button } from 'antd';
+import { Table, Tag, Modal, DatePicker, Select, Button } from 'antd';
 import { Filter, Download } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { api } from '../services/api';
 import { Loading, ErrorState } from '../components/UIStates';
+import AlertEvidence from '../components/AlertEvidence';
+import type { AlertRecord } from '../services/alerts';
 
 const { RangePicker } = DatePicker;
 
 const DetectionHistoryPage: React.FC = () => {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [evidence, setEvidence] = useState<NonNullable<AlertRecord['detection']>>();
   
   const { data, isLoading, isError } = useQuery({
     queryKey: ['detections', page, pageSize],
@@ -55,8 +58,10 @@ const DetectionHistoryPage: React.FC = () => {
       title: 'Snapshot',
       dataIndex: 'imageUrl',
       key: 'imageUrl',
-      render: (val: string) => (
-        val ? <Image src={val} width={60} className="rounded border border-[#333]" /> : <span className="text-gray-500">N/A</span>
+      render: (val: string, record: { id: string; cameraId: string; cameraName: string; cameraLocation: string; confidence: number; boundingBox: string; aiDetectedAt: string }) => (
+        val ? <Button size="small" onClick={() => setEvidence({ detectionId: record.id, cameraId: record.cameraId,
+          cameraName: record.cameraName, cameraLocation: record.cameraLocation, confidence: record.confidence,
+          boundingBox: record.boundingBox, timestamp: record.aiDetectedAt, imageUrl: val })}>Xem ảnh</Button> : <span className="text-gray-500">N/A</span>
       ),
     }
   ];
@@ -72,6 +77,9 @@ const DetectionHistoryPage: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      <Modal title="Ảnh bằng chứng" open={!!evidence} onCancel={() => setEvidence(undefined)} footer={null} width={900} destroyOnClose>
+        {evidence && <AlertEvidence detection={evidence} />}
+      </Modal>
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-white">Detection History</h1>
         <Button icon={<Download size={16} />}>Export CSV</Button>

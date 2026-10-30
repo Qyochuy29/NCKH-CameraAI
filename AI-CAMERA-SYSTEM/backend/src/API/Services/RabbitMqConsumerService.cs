@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using AiCameraSystem.Application.Common.Interfaces;
@@ -62,9 +63,6 @@ public class RabbitMqConsumerService : BackgroundService
             _channel.ExchangeDeclare(exchange: DlxName, type: ExchangeType.Direct, durable: true);
             _channel.QueueDeclare(queue: DlqName, durable: true, exclusive: false, autoDelete: false);
             _channel.QueueBind(queue: DlqName, exchange: DlxName, routingKey: DlqName);
-
-            // Delete old queue if it exists (so we can recreate it with new args without PRECONDITION_FAILED)
-            try { _channel.QueueDelete(queue: QueueName, ifUnused: false, ifEmpty: false); } catch { /* Ignore if not exists */ }
 
             _channel.ExchangeDeclare(exchange: ExchangeName, type: ExchangeType.Topic, durable: true);
             
@@ -140,7 +138,7 @@ public class RabbitMqConsumerService : BackgroundService
                         exchange: ea.Exchange,
                         routingKey: ea.RoutingKey,
                         basicProperties: properties,
-                        body: ea.Body);
+                        body: body);
 
                     // Ack original message
                     _channel.BasicAck(deliveryTag: ea.DeliveryTag, multiple: false);
@@ -182,8 +180,8 @@ public class RabbitMqConsumerService : BackgroundService
         var trackId = root.TryGetProperty("track_id", out var tidProp) && tidProp.ValueKind != JsonValueKind.Null ? tidProp.GetInt32() : (int?)null;
         
         var eventId = root.TryGetProperty("event_id", out var eidProp) && Guid.TryParse(eidProp.GetString(), out var eid) ? eid : Guid.NewGuid();
-        var aiDetectedAt = root.TryGetProperty("ai_detected_at", out var aiProp) && DateTime.TryParse(aiProp.GetString(), out var aid) ? aid : DateTime.UtcNow;
-        var rabbitPublishedAt = root.TryGetProperty("rabbit_published_at", out var rpProp) && DateTime.TryParse(rpProp.GetString(), out var rpd) ? rpd : DateTime.UtcNow;
+        var aiDetectedAt = root.TryGetProperty("ai_detected_at", out var aiProp) && DateTime.TryParse(aiProp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var aid) ? aid : DateTime.UtcNow;
+        var rabbitPublishedAt = root.TryGetProperty("rabbit_published_at", out var rpProp) && DateTime.TryParse(rpProp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var rpd) ? rpd : DateTime.UtcNow;
 
         // 4. Persist Detection
         var detection = Detection.Create(
@@ -199,10 +197,8 @@ public class RabbitMqConsumerService : BackgroundService
         
         await uow.Detections.AddAsync(detection, ct);
 
-        // 5. Generate Alert (Business Logic: confidence > 0.8 => High, else Medium)
-        var severity = confidence >= 0.85m ? AlertSeverity.Critical 
-                       : confidence >= 0.70m ? AlertSeverity.High 
-                       : AlertSeverity.Medium;
+        // Confidence measures model certainty, not violation severity.
+        var severity = AlertSeverity.Medium;
                        
         var alertMessage = $"Phone usage detected with {Math.Round(confidence * 100, 1)}% confidence";
         var alert = Alert.Create(detection.Id, severity, alertMessage);

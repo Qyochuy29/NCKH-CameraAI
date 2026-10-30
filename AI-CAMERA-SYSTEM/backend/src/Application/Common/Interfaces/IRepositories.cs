@@ -56,6 +56,7 @@ public interface IAlertService
     Task<AlertDto>              GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<AlertDto>              ResolveAsync(Guid id, ResolveAlertDto dto, Guid resolvedByUserId, CancellationToken ct = default);
     Task<AlertDto>              AcknowledgeAsync(Guid id, Guid acknowledgedByUserId, CancellationToken ct = default);
+    Task<AlertDto>              DismissAsync(Guid id, Guid userId, CancellationToken ct = default);
 }
 
 // ── Dashboard Service ─────────────────────────────────────────────────────────

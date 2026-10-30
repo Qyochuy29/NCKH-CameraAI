@@ -31,7 +31,12 @@ public record DetectionSummaryDto(
     string   CameraLocation,
     decimal  Confidence,
     string?  ImageUrl,
-    DateTime Timestamp
+    DateTime Timestamp,
+    Guid CameraId,
+    string BoundingBox,
+    DateTime? StartedAt,
+    DateTime? LastSeenAt,
+    DateTime? EndedAt
 );
 
 /// <summary>PUT /api/alerts/{id}/resolve — request body.</summary>
@@ -68,7 +73,12 @@ public static class AlertMappingExtensions
             a.Detection.Camera?.Location ?? "Unknown",
             a.Detection.Confidence,
             a.Detection.ImageUrl,
-            a.Detection.AiDetectedAt
+            a.Detection.AiDetectedAt,
+            a.Detection.CameraId,
+            a.Detection.BoundingBox,
+            a.Detection.StartedAt,
+            a.Detection.LastSeenAt,
+            a.Detection.EndedAt
         )
     );
 }
