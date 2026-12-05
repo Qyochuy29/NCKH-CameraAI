@@ -14,7 +14,7 @@ const CameraManagementPage: React.FC = () => {
 
   const queryClient = useQueryClient();
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [isValidatingRtsp, setIsValidatingRtsp] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['cameras-admin'],
@@ -71,16 +71,7 @@ const CameraManagementPage: React.FC = () => {
     try {
       const values = await form.validateFields();
       
-      // Validate RTSP first
-      setIsValidatingRtsp(true);
-      try {
-        await api.post('/cameras/validate-rtsp', { rtspUrl: values.rtspUrl });
-      } catch (e: any) {
-        setIsValidatingRtsp(false);
-        message.error(e.response?.data?.message || 'Invalid RTSP stream');
-        return;
-      }
-      setIsValidatingRtsp(false);
+      setIsSaving(true);
 
       if (editingId) {
         await api.put(`/cameras/${editingId}`, values);
@@ -94,8 +85,9 @@ const CameraManagementPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['cameras-admin'] });
       queryClient.invalidateQueries({ queryKey: ['cameras'] });
     } catch (e: any) {
-      setIsValidatingRtsp(false);
       message.error(e.response?.data?.message || 'Validation failed');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -186,10 +178,10 @@ const CameraManagementPage: React.FC = () => {
         open={isModalVisible}
         onOk={handleSave}
         onCancel={() => setIsModalVisible(false)}
-        okText={isValidatingRtsp ? "Testing..." : "Save"}
-        okButtonProps={{ disabled: isValidatingRtsp }}
+        okText="Lưu"
+        confirmLoading={isSaving}
       >
-        <Spin spinning={isValidatingRtsp} tip="Connecting to RTSP stream...">
+        <Spin spinning={isSaving} tip="Đang lưu camera...">
           <Form form={form} layout="vertical" className="mt-4">
           <Form.Item name="name" label="Camera Name" rules={[{ required: true }]}>
             <Input />

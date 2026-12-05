@@ -17,7 +17,7 @@ namespace AiCameraSystem.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.33")
+                .HasAnnotation("ProductVersion", "8.0.34")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -45,6 +45,19 @@ namespace AiCameraSystem.Infrastructure.Migrations
                     b.Property<Guid?>("DetectionId")
                         .HasColumnType("uuid")
                         .HasColumnName("detection_id");
+
+                    b.Property<Guid?>("ExamRoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exam_room_id");
+
+                    b.Property<string>("ExamRoomName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("exam_room_name");
+
+                    b.Property<Guid?>("ExamSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exam_session_id");
 
                     b.Property<string>("Message")
                         .IsRequired()
@@ -89,6 +102,8 @@ namespace AiCameraSystem.Infrastructure.Migrations
 
                     b.HasIndex("DetectionId")
                         .IsUnique();
+
+                    b.HasIndex("ExamSessionId");
 
                     b.HasIndex("ResolvedBy");
 
@@ -178,6 +193,10 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
+                    b.Property<Guid?>("ExamRoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exam_room_id");
+
                     b.Property<int>("Fps")
                         .HasColumnType("integer")
                         .HasColumnName("fps");
@@ -237,6 +256,8 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .HasColumnName("updated_at");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExamRoomId");
 
                     b.HasIndex("RtspUrl")
                         .IsUnique()
@@ -348,6 +369,130 @@ namespace AiCameraSystem.Infrastructure.Migrations
                         .HasDatabaseName("idx_detections_camera_timestamp");
 
                     b.ToTable("detections", (string)null);
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamAlertReview", b =>
+                {
+                    b.Property<Guid>("AlertId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ReviewerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReviewerName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Verdict")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("AlertId", "ReviewerId");
+
+                    b.ToTable("exam_alert_reviews", (string)null);
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamAssignment", b =>
+                {
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("SessionId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("exam_assignments", (string)null);
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamCameraAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CameraId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("LinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UnlinkedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CameraId")
+                        .IsUnique()
+                        .HasFilter("\"UnlinkedAt\" IS NULL");
+
+                    b.HasIndex("RoomId");
+
+                    b.HasIndex("CameraId", "LinkedAt");
+
+                    b.ToTable("exam_camera_assignments", (string)null);
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamRoom", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("exam_rooms", (string)null);
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EndsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RoomId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RoomId");
+
+                    b.ToTable("exam_sessions", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_exam_session_times", "\"StartsAt\" < \"EndsAt\"");
+                        });
                 });
 
             modelBuilder.Entity("AiCameraSystem.Domain.Entities.RefreshToken", b =>
@@ -497,6 +642,11 @@ namespace AiCameraSystem.Infrastructure.Migrations
 
             modelBuilder.Entity("AiCameraSystem.Domain.Entities.Camera", b =>
                 {
+                    b.HasOne("AiCameraSystem.Domain.Entities.ExamRoom", null)
+                        .WithMany("Cameras")
+                        .HasForeignKey("ExamRoomId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AiCameraSystem.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -514,6 +664,60 @@ namespace AiCameraSystem.Infrastructure.Migrations
                     b.Navigation("Camera");
                 });
 
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamAlertReview", b =>
+                {
+                    b.HasOne("AiCameraSystem.Domain.Entities.Alert", null)
+                        .WithMany("ExamReviews")
+                        .HasForeignKey("AlertId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamAssignment", b =>
+                {
+                    b.HasOne("AiCameraSystem.Domain.Entities.ExamSession", null)
+                        .WithMany("Assignments")
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AiCameraSystem.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamCameraAssignment", b =>
+                {
+                    b.HasOne("AiCameraSystem.Domain.Entities.Camera", null)
+                        .WithMany()
+                        .HasForeignKey("CameraId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AiCameraSystem.Domain.Entities.ExamRoom", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Room");
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamSession", b =>
+                {
+                    b.HasOne("AiCameraSystem.Domain.Entities.ExamRoom", "Room")
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Room");
+                });
+
             modelBuilder.Entity("AiCameraSystem.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("AiCameraSystem.Domain.Entities.User", "User")
@@ -525,6 +729,11 @@ namespace AiCameraSystem.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.Alert", b =>
+                {
+                    b.Navigation("ExamReviews");
+                });
+
             modelBuilder.Entity("AiCameraSystem.Domain.Entities.Camera", b =>
                 {
                     b.Navigation("Detections");
@@ -533,6 +742,16 @@ namespace AiCameraSystem.Infrastructure.Migrations
             modelBuilder.Entity("AiCameraSystem.Domain.Entities.Detection", b =>
                 {
                     b.Navigation("Alert");
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamRoom", b =>
+                {
+                    b.Navigation("Cameras");
+                });
+
+            modelBuilder.Entity("AiCameraSystem.Domain.Entities.ExamSession", b =>
+                {
+                    b.Navigation("Assignments");
                 });
 
             modelBuilder.Entity("AiCameraSystem.Domain.Entities.User", b =>

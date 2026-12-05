@@ -78,7 +78,6 @@ $env:VITE_WS_BASE_URL = '/api/ws'
 $env:VITE_API_PROXY_TARGET = 'http://127.0.0.1:5000'
 $env:VITE_WS_PROXY_TARGET = 'http://127.0.0.1:5000'
 $env:VITE_AI_PROXY_TARGET = 'http://127.0.0.1:8000'
-$env:VITE_WHEP_PROXY_TARGET = 'http://127.0.0.1:8889'
 $mediaExecutable = Join-Path $projectRoot 'tmp/native/mediamtx/mediamtx.exe'
 if (Test-Path -LiteralPath $mediaExecutable) {
     $mediaConfig = Join-Path $PSScriptRoot 'mediamtx-native.yml'

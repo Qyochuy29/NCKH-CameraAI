@@ -16,6 +16,7 @@ import AlertCenterPage from './pages/AlertCenter';
 import CameraManagementPage from './pages/CameraManagement';
 import UserManagementPage from './pages/UserManagement';
 import SettingsPage from './pages/Settings';
+import ExamWorkspace from './pages/ExamWorkspace';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -35,6 +36,13 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+function WorkspaceRoute({ children, exams = false, allowInvigilator = false }:
+  { children: React.ReactNode; exams?: boolean; allowInvigilator?: boolean }) {
+  const role = useAuthStore(state => state.user?.role);
+  if (exams) return role === 'Admin' || role === 'Invigilator' ? children : <Navigate to="/" replace />;
+  return role === 'Invigilator' && !allowInvigilator ? <Navigate to="/exams" replace /> : children;
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -48,13 +56,14 @@ function App() {
 
               {/* Protected Routes */}
               <Route path="/" element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
-                <Route index element={<DashboardPage />} />
-                <Route path="live" element={<LiveMonitoringPage />} />
-                <Route path="history" element={<DetectionHistoryPage />} />
-                <Route path="alerts" element={<AlertCenterPage />} />
-                <Route path="cameras" element={<CameraManagementPage />} />
-                <Route path="users" element={<UserManagementPage />} />
-                <Route path="settings" element={<SettingsPage />} />
+                <Route index element={<WorkspaceRoute><DashboardPage /></WorkspaceRoute>} />
+                <Route path="exams" element={<WorkspaceRoute exams><ExamWorkspace /></WorkspaceRoute>} />
+                <Route path="live" element={<WorkspaceRoute><LiveMonitoringPage /></WorkspaceRoute>} />
+                <Route path="history" element={<WorkspaceRoute><DetectionHistoryPage /></WorkspaceRoute>} />
+                <Route path="alerts" element={<WorkspaceRoute allowInvigilator><AlertCenterPage /></WorkspaceRoute>} />
+                <Route path="cameras" element={<WorkspaceRoute><CameraManagementPage /></WorkspaceRoute>} />
+                <Route path="users" element={<WorkspaceRoute><UserManagementPage /></WorkspaceRoute>} />
+                <Route path="settings" element={<WorkspaceRoute><SettingsPage /></WorkspaceRoute>} />
               </Route>
 
               {/* Fallback */}

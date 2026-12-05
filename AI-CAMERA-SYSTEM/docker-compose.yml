@@ -130,6 +130,7 @@ services:
       - Jwt__Audience=${JWT_AUDIENCE}
       - Jwt__ExpiryMinutes=${JWT_EXPIRY_MINUTES}
       - AiService__BaseUrl=${AI_SERVICE_BASE_URL}
+      - MediaMtx__BaseUrl=http://mediamtx:8889
       - Webcam__IngestSecret=${AI_EVENT_INGEST_SECRET}
       - Evidence__Directory=/app/evidence
       - Neo4j__Username=${NEO4J_USER}

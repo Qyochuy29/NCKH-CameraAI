@@ -9,7 +9,13 @@ export interface AlertRecord {
   message: string;
   status: 'Open' | 'Acknowledged' | 'Resolved' | 'Dismissed';
   acknowledgedAt?: string;
+  resolvedBy?: string;
+  resolvedAt?: string;
   resolutionNote?: string;
+  examRoomName?: string;
+  reviews: {
+    reviewerId: string; reviewerName: string; verdict: 'Violation' | 'FalseAlarm'; note?: string; reviewedAt: string;
+  }[];
   detection?: {
     detectionId: string; cameraId: string; cameraName: string; cameraLocation: string;
     confidence: number; imageUrl?: string; boundingBox: string; timestamp: string;

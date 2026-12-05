@@ -81,7 +81,7 @@ const UserManagementPage: React.FC = () => {
         let color = 'blue';
         if (val === 'Admin') color = 'purple';
         if (val === 'Manager') color = 'cyan';
-        return <Tag color={color}>{val}</Tag>;
+        return <Tag color={color}>{val === 'Invigilator' ? 'Giám thị' : val}</Tag>;
       }
     },
     { 
@@ -172,6 +172,7 @@ const UserManagementPage: React.FC = () => {
               <Select.Option value="Admin">Admin</Select.Option>
               <Select.Option value="Manager">Manager</Select.Option>
               <Select.Option value="Viewer">Viewer</Select.Option>
+              <Select.Option value="Invigilator">Giám thị</Select.Option>
             </Select>
           </Form.Item>
         </Form>
@@ -189,6 +190,7 @@ const UserManagementPage: React.FC = () => {
               <Select.Option value="Admin">Admin</Select.Option>
               <Select.Option value="Manager">Manager</Select.Option>
               <Select.Option value="Viewer">Viewer</Select.Option>
+              <Select.Option value="Invigilator">Giám thị</Select.Option>
             </Select>
           </Form.Item>
         </Form>

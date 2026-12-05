@@ -50,7 +50,8 @@ public record CameraFilterDto(
     string? Status   = null,
     string? Search   = null,
     int     Page     = 1,
-    int     PageSize = 20
+    int     PageSize = 20,
+    bool    IncludeExamRooms = true
 );
 
 // ── Mapping Extension ─────────────────────────────────────────────────────────

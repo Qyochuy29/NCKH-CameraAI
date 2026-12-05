@@ -21,8 +21,12 @@ public record AlertDto(
     DateTime   CreatedAt,
     DateTime   UpdatedAt,
     // Nested detection summary
-    DetectionSummaryDto? Detection
+    DetectionSummaryDto? Detection,
+    string? ExamRoomName,
+    IReadOnlyList<ExamAlertReviewDto> Reviews
 );
+
+public record ExamAlertReviewDto(Guid ReviewerId, string ReviewerName, string Verdict, string? Note, DateTime ReviewedAt);
 
 /// <summary>Detection summary embedded in alert response.</summary>
 public record DetectionSummaryDto(
@@ -79,6 +83,9 @@ public static class AlertMappingExtensions
             a.Detection.StartedAt,
             a.Detection.LastSeenAt,
             a.Detection.EndedAt
-        )
+        ),
+        a.ExamRoomName,
+        a.ExamReviews.OrderByDescending(review => review.ReviewedAt).Select(review => new ExamAlertReviewDto(
+            review.ReviewerId, review.ReviewerName, review.Verdict, review.Note, review.ReviewedAt)).ToList()
     );
 }

@@ -3,7 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using AiCameraSystem.API.Hubs;
+using AiCameraSystem.API.Services;
 using AiCameraSystem.Application.DTOs.Alerts;
 using AiCameraSystem.Application.DTOs.Common;
 using AiCameraSystem.Application.DTOs.Detections;
@@ -11,7 +11,6 @@ using AiCameraSystem.Domain.Entities;
 using AiCameraSystem.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace AiCameraSystem.API.Controllers;
@@ -61,8 +60,7 @@ public record IncidentProgressRequest(DateTimeOffset LastSeenAt, DateTimeOffset?
 /// <summary>Private AI ingestion, authenticated using a separate machine secret.</summary>
 [ApiController, Route("api/ai/incidents"), AllowAnonymous]
 public class IncidentIngestController(ApplicationDbContext db, IConfiguration config,
-    IHubContext<AlertHub, IAlertHubClient> hub, IWebHostEnvironment environment,
-    ILogger<IncidentIngestController> logger) : ControllerBase
+    ExamAlertAccess access, IWebHostEnvironment environment) : ControllerBase
 {
     private bool IsTrusted()
     {
@@ -125,6 +123,7 @@ public class IncidentIngestController(ApplicationDbContext db, IConfiguration co
             imageUrl: $"/api/evidence/{body.EventId}");
         detection.UpdateIncident(body.StartedAt.UtcDateTime, body.LastSeenAt.UtcDateTime, body.EndedAt?.UtcDateTime);
         var alert = Alert.Create(detection.Id, AlertSeverity.Medium, "Phát hiện điện thoại ổn định trong vùng giám sát");
+        await access.CaptureRoomAsync(alert, camera.Id, body.DetectedAt.UtcDateTime, ct);
         db.Detections.Add(detection);
         db.Alerts.Add(alert);
         camera.RecordHeartbeat();
@@ -133,12 +132,7 @@ public class IncidentIngestController(ApplicationDbContext db, IConfiguration co
         await transaction.CommitAsync(ct);
         // Navigation is populated by EF relationship fixup for the saved source/detection.
         var dto = alert.ToDto();
-        try
-        {
-            await hub.Clients.All.ReceiveDetection(detection.ToDto());
-            await hub.Clients.All.ReceiveAlert(dto);
-        }
-        catch (Exception exception) { logger.LogWarning(exception, "Incident saved; realtime delivery unavailable for {EventId}", body.EventId); }
+        await access.PublishAsync(dto, detection.ToDto());
         return Ok(new { eventId = body.EventId, alert = dto, created = true });
     }
 
@@ -157,14 +151,17 @@ public class IncidentIngestController(ApplicationDbContext db, IConfiguration co
     }
 }
 
-[ApiController, Route("api/evidence"), Authorize(Roles = "Admin,Manager,Viewer")]
-public class EvidenceController(ApplicationDbContext db, IConfiguration config, IWebHostEnvironment environment) : ControllerBase
+[ApiController, Route("api/evidence"), Authorize(Roles = "Admin,Manager,Viewer,Invigilator")]
+public class EvidenceController(IConfiguration config,
+    IWebHostEnvironment environment, ExamAlertAccess access) : ControllerBase
 {
     [HttpGet("{eventId:guid}")]
     public async Task<IActionResult> Get(Guid eventId, CancellationToken ct)
     {
-        var detection = await db.Detections.AsNoTracking().FirstOrDefaultAsync(d => d.EventId == eventId, ct);
-        if (detection?.ImageUrl != $"/api/evidence/{eventId}") return NotFound();
+        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var expected = $"/api/evidence/{eventId}";
+        if (!await access.VisibleAlerts(userId).AnyAsync(a =>
+            a.Detection != null && a.Detection.EventId == eventId && a.Detection.ImageUrl == expected, ct)) return NotFound();
         var directory = Path.GetFullPath(config["Evidence:Directory"] ?? Path.Combine(environment.ContentRootPath, "App_Data", "evidence"));
         var path = Path.Combine(directory, $"{eventId:N}.jpg");
         if (!System.IO.File.Exists(path)) return NotFound();

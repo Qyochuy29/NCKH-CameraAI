@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Claims;
 using System.Text;
 using AiCameraSystem.API.Middleware;
 using AiCameraSystem.Application;
@@ -89,6 +90,21 @@ try
                     if (!string.IsNullOrEmpty(token) && (path.StartsWithSegments("/hubs") || path.StartsWithSegments("/api/hubs")))
                         ctx.Token = token;
                     return Task.CompletedTask;
+                },
+                OnTokenValidated = async ctx =>
+                {
+                    var subject = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                    var role = ctx.Principal?.FindFirstValue(ClaimTypes.Role);
+                    if (!Guid.TryParse(subject, out var id) ||
+                        !Enum.TryParse<AiCameraSystem.Domain.Entities.UserRole>(role, out var currentRole))
+                    {
+                        ctx.Fail("Invalid account claims.");
+                        return;
+                    }
+                    var db = ctx.HttpContext.RequestServices.GetRequiredService<AiCameraSystem.Infrastructure.Persistence.ApplicationDbContext>();
+                    if (!await db.Users.AnyAsync(u => u.Id == id && u.Role == currentRole &&
+                        u.Status == AiCameraSystem.Domain.Entities.UserStatus.Active, ctx.HttpContext.RequestAborted))
+                        ctx.Fail("Account permissions changed.");
                 }
             };
         });
@@ -125,6 +141,9 @@ try
 
     // ── Background Services ───────────────────────────────────────────────────
     builder.Services.AddHostedService<AiCameraSystem.API.Services.RabbitMqConsumerService>();
+    builder.Services.AddSingleton<AiCameraSystem.API.Services.ExamCameraStreams>();
+    builder.Services.AddScoped<AiCameraSystem.API.Services.ExamAlertAccess>();
+    builder.Services.AddHostedService<AiCameraSystem.API.Services.ExamCameraHealthWorker>();
 
     // ── Swagger / OpenAPI ─────────────────────────────────────────────────────
     builder.Services.AddEndpointsApiExplorer();

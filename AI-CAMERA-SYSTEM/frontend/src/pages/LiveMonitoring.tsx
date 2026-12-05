@@ -104,13 +104,11 @@ const CameraStream: React.FC<{ camera: any, active: boolean }> = ({ camera, acti
         await pc.setLocalDescription(offer);
 
         // Dùng protocol hiện tại (http/https) để tránh Mixed Content khi triển khai HTTPS.
-        // MediaMTX được proxy qua Nginx tại /whep/<camera-id>/whep.
-        // Lưu ý: cần cấu hình MediaMTX path và push stream RTSP vào trước khi WebRTC hoạt động.
-        const protocol = window.location.protocol;
-        const host = window.location.host;
-        const res = await fetch(`${protocol}//${host}/whep/${camera.id}/whep`, {
+        const base = import.meta.env.VITE_API_BASE_URL || '/api';
+        const token = useAuthStore.getState().accessToken;
+        const res = await fetch(`${base}/cameras/${camera.id}/whep`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/sdp' },
+          headers: { 'Content-Type': 'application/sdp', Authorization: `Bearer ${token}` },
           body: offer.sdp
         });
         

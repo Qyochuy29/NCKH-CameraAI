@@ -8,6 +8,7 @@ import {
   History, 
   AlertTriangle, 
   Cctv, 
+  CalendarDays,
   Users, 
   Settings,
   LogOut,
@@ -26,6 +27,7 @@ export const DashboardLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout } = useAuthStore();
+  const invigilator = user?.role === 'Invigilator';
   const aiHealth = useQuery({
     queryKey: ['ai-health'],
     queryFn: async () => {
@@ -35,6 +37,7 @@ export const DashboardLayout: React.FC = () => {
     },
     refetchInterval: 10000,
     retry: false,
+    enabled: !invigilator,
   });
   const aiReady = !aiHealth.isError && aiHealth.data?.webcam_preview === 'ready';
   const aiStatus = aiHealth.isPending ? 'Đang kiểm tra AI' : aiReady
@@ -45,8 +48,14 @@ export const DashboardLayout: React.FC = () => {
     navigate('/login');
   };
 
-  const menuItems: MenuProps['items'] = [
+  const examsItem = { key: '/exams', icon: <CalendarDays size={17} />, label: invigilator ? 'Lịch coi thi của tôi' : 'Quản lý coi thi' };
+  const menuItems: MenuProps['items'] = invigilator ? [
+    examsItem,
+    { key: '/exams?view=cameras', icon: <Video size={17} />, label: 'Camera phòng thi' },
+    { key: '/alerts', icon: <AlertTriangle size={17} />, label: 'Trung tâm cảnh báo' },
+  ] : [
     { key: '/', icon: <LayoutDashboard size={17} />, label: 'Overview' },
+    ...(user?.role === 'Admin' ? [examsItem] : []),
     { key: '/live', icon: <Video size={17} />, label: 'Live monitoring' },
     { key: '/history', icon: <History size={17} />, label: 'Detection history' },
     { key: '/alerts', icon: <AlertTriangle size={17} />, label: 'Alert center' },
@@ -83,13 +92,14 @@ export const DashboardLayout: React.FC = () => {
           <Menu
             theme="light"
             mode="inline"
-            selectedKeys={[location.pathname === '/' ? '/' : `/${location.pathname.split('/')[1]}`]}
+            selectedKeys={[invigilator && location.pathname === '/exams' && location.search === '?view=cameras'
+              ? '/exams?view=cameras' : location.pathname]}
             items={menuItems}
             onClick={({ key }) => navigate(key)}
             className="app-menu"
           />
         </div>
-        {!collapsed && <div className="sidebar-status">
+        {!collapsed && !invigilator && <div className="sidebar-status">
           <span className={`status-dot ${aiReady ? 'online' : ''}`} />
           <div><strong>{aiStatus}</strong><span>{aiReady ? 'Webcam preview ready' : 'Kiểm tra kết nối máy chủ'}</span></div>
         </div>}
@@ -98,15 +108,18 @@ export const DashboardLayout: React.FC = () => {
       <Layout className="flex-grow-1">
         <Header className="app-header">
           <div className="header-context">
-            <span>Workspace</span><ChevronRight size={14} /><strong>{location.pathname === '/' ? 'Overview' : location.pathname.slice(1).replace('-', ' ')}</strong>
+            <span>Workspace</span><ChevronRight size={14} /><strong>{location.pathname === '/exams'
+              ? invigilator && location.search === '?view=cameras' ? 'Camera phòng thi' : examsItem.label
+              : location.pathname === '/alerts' ? 'Trung tâm cảnh báo'
+              : location.pathname === '/' ? 'Overview' : location.pathname.slice(1).replace('-', ' ')}</strong>
           </div>
           <div className="header-actions">
-            <div className="header-health"><span className={`status-dot ${aiReady ? 'online' : ''}`} /> {aiStatus}</div>
+            {!invigilator && <div className="header-health"><span className={`status-dot ${aiReady ? 'online' : ''}`} /> {aiStatus}</div>}
             <NotificationBell />
             <Dropdown menu={userMenu} placement="bottomRight" arrow>
               <div className="header-user-badge">
                 <Avatar size={34} className="user-avatar">{user?.fullName?.charAt(0) || 'A'}</Avatar>
-                <div><strong>{user?.fullName || 'Admin User'}</strong><span>{user?.role || 'ADMIN'}</span></div>
+                <div><strong>{user?.fullName || 'Admin User'}</strong><span>{invigilator ? 'Giám thị' : user?.role || 'ADMIN'}</span></div>
               </div>
             </Dropdown>
           </div>

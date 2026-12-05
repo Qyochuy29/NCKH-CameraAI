@@ -18,7 +18,6 @@ const toProxyOrigin = (value: string | undefined, fallback: string) => {
 const apiProxyTarget  = toProxyOrigin(process.env.VITE_API_PROXY_TARGET || process.env.VITE_API_BASE_URL, 'http://backend:5000')
 const wsProxyTarget   = toProxyOrigin(process.env.VITE_WS_PROXY_TARGET || process.env.VITE_WS_BASE_URL,  'ws://backend:5000')
 const aiProxyTarget   = toProxyOrigin(process.env.VITE_AI_PROXY_TARGET || process.env.VITE_AI_BASE_URL,  'http://ai-service:8000')
-const whepProxyTarget = toProxyOrigin(process.env.VITE_WHEP_PROXY_TARGET || process.env.VITE_WHEP_BASE_URL, 'http://mediamtx:8889')
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -53,12 +52,6 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
         rewrite: (path) => path.replace(/^\/ai/, ''),
-      },
-      // MediaMTX WHEP endpoint for WebRTC camera streams
-      '/whep': {
-        target: whepProxyTarget,
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/whep/, ''),
       },
     },
   },

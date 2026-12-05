@@ -44,7 +44,7 @@ public interface ICameraRepository : IRepository<Camera>
 {
     Task<(IReadOnlyList<Camera> Items, int Total)> GetPagedAsync(
         string? search, string? status, int page, int pageSize,
-        CancellationToken ct = default);
+        CancellationToken ct = default, bool includeExamRooms = true);
     Task<bool> ExistsByRtspUrlAsync(string rtspUrl, Guid? excludeId = null, CancellationToken ct = default);
     Task<int>  CountByStatusAsync(CameraStatus status, CancellationToken ct = default);
     Task<int>  CountTotalAsync(CancellationToken ct = default);

@@ -7,7 +7,7 @@ namespace AiCameraSystem.Domain.Entities;
 // =============================================================================
 
 // ── Enumerations ──────────────────────────────────────────────────────────────
-public enum UserRole        { Admin, Manager, Viewer }
+public enum UserRole        { Admin, Manager, Viewer, Invigilator }
 public enum UserStatus      { Active, Inactive, Suspended }
 public enum CameraStatus    { Online, Offline, Error, Maintenance }
 public enum AlertSeverity   { Low, Medium, High, Critical }
@@ -151,6 +151,7 @@ public class Camera : BaseEntity, IAggregateRoot
     public int?         ResolutionHeight  { get; protected set; }
     public string?      Description       { get; protected set; }
     public DateTime?    LastSeenAt        { get; protected set; }
+    public Guid?        ExamRoomId        { get; set; }
 
     // Navigation
     public ICollection<Detection> Detections { get; protected set; } = [];
@@ -281,6 +282,10 @@ public class Alert : BaseEntity, IAggregateRoot
     public Guid?         ResolvedBy     { get; protected set; }
     public DateTime?     ResolvedAt     { get; protected set; }
     public string?       ResolutionNote { get; protected set; }
+    public Guid? ExamSessionId { get; set; }
+    public Guid? ExamRoomId { get; set; }
+    public string? ExamRoomName { get; set; }
+    public ICollection<ExamAlertReview> ExamReviews { get; } = [];
 
     // Navigation
     public Detection? Detection            { get; protected set; }

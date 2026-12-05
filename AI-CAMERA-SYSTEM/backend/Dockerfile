@@ -34,6 +34,7 @@ RUN dotnet publish src/API/API.csproj \
 # ── Stage 2: Development ──────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS development
 WORKDIR /app
+RUN apk add --no-cache ffmpeg
 
 # Install EF Core CLI tools for running migrations inside the container
 RUN dotnet tool install --global dotnet-ef --version '8.0.*'
@@ -49,6 +50,7 @@ CMD ["dotnet", "watch", "run", "--project", "src/API", "--no-launch-profile"]
 # ── Stage 3: Production ───────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:8.0-alpine AS production
 WORKDIR /app
+RUN apk add --no-cache ffmpeg
 
 # Non-root user for security
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup

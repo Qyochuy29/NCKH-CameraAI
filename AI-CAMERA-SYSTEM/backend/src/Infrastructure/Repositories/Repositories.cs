@@ -132,9 +132,10 @@ public class CameraRepository : Repository<Camera>, ICameraRepository
     public CameraRepository(ApplicationDbContext db) : base(db) { }
 
     public async Task<(IReadOnlyList<Camera> Items, int Total)> GetPagedAsync(
-        string? search, string? status, int page, int pageSize, CancellationToken ct = default)
+        string? search, string? status, int page, int pageSize, CancellationToken ct = default, bool includeExamRooms = true)
     {
         var query = _set.AsNoTracking().AsQueryable();
+        if (!includeExamRooms) query = query.Where(c => c.ExamRoomId == null);
 
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(c => c.Name.Contains(search) || c.Location.Contains(search));

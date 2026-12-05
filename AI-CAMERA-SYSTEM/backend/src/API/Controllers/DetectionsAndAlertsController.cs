@@ -6,6 +6,11 @@ using AiCameraSystem.Application.DTOs.Detections;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.ComponentModel.DataAnnotations;
+using AiCameraSystem.API.Services;
+using AiCameraSystem.Domain.Entities;
+using AiCameraSystem.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace AiCameraSystem.API.Controllers;
 
@@ -75,21 +80,13 @@ public class DetectionsController : ControllerBase
 [Route("api/alerts")]
 [Authorize]
 [Produces("application/json")]
-public class AlertsController : ControllerBase
+public class AlertsController(IAlertService alerts, ApplicationDbContext db, ExamAlertAccess access) : ControllerBase
 {
-    private readonly IAlertService _alerts;
-    private readonly Microsoft.AspNetCore.SignalR.IHubContext<AiCameraSystem.API.Hubs.AlertHub, AiCameraSystem.API.Hubs.IAlertHubClient> _hub;
-
-    public AlertsController(IAlertService alerts, Microsoft.AspNetCore.SignalR.IHubContext<AiCameraSystem.API.Hubs.AlertHub, AiCameraSystem.API.Hubs.IAlertHubClient> hub)
-    { _alerts = alerts; _hub = hub; }
-
     [HttpPut("{id:guid}/dismiss")]
     [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> Dismiss(Guid id, CancellationToken ct)
     {
-        var alert = await _alerts.DismissAsync(id, GetCurrentUserId(), ct);
-        await _hub.Clients.All.AlertUpdated(alert);
-        return Ok(ApiResponse<AlertDto>.Ok(alert, "Đã đánh dấu nhận diện nhầm"));
+        return await ApplyDecision(id, userId => alerts.DismissAsync(id, userId, ct), ct);
     }
 
     /// <summary>
@@ -101,7 +98,7 @@ public class AlertsController : ControllerBase
     /// <param name="page">Page number</param>
     /// <param name="pageSize">Items per page (max: 100)</param>
     [HttpGet]
-    [Authorize(Roles = "Admin,Manager,Viewer")]
+    [Authorize(Roles = "Admin,Manager,Viewer,Invigilator")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<AlertDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll(
         [FromQuery] string? status   = null,
@@ -111,21 +108,28 @@ public class AlertsController : ControllerBase
         [FromQuery] int     pageSize = 20,
         CancellationToken ct = default)
     {
-        pageSize = Math.Min(pageSize, 100);
-        var filter = new AlertFilterDto(status, severity, cameraId, page, pageSize);
-        var result = await _alerts.GetAllAsync(filter, ct);
-        return Ok(ApiResponse<PagedResult<AlertDto>>.Ok(result));
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        page = Math.Clamp(page, 1, int.MaxValue / pageSize);
+        var userId = GetCurrentUserId();
+        var query = access.VisibleAlerts(userId);
+        if (Enum.TryParse<AlertStatus>(status, true, out var alertStatus)) query = query.Where(a => a.Status == alertStatus);
+        if (Enum.TryParse<AlertSeverity>(severity, true, out var alertSeverity)) query = query.Where(a => a.Severity == alertSeverity);
+        if (cameraId.HasValue) query = query.Where(a => a.Detection != null && a.Detection.CameraId == cameraId);
+        var total = await query.CountAsync(ct);
+        var items = await WithDetails(query).OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return Ok(ApiResponse<PagedResult<AlertDto>>.Ok(new(items.Select(a => a.ToDto()).ToList(), total, page, pageSize)));
     }
 
     /// <summary>Get a single alert by ID with full detection details.</summary>
     [HttpGet("{id:guid}")]
-    [Authorize(Roles = "Admin,Manager,Viewer")]
+    [Authorize(Roles = "Admin,Manager,Viewer,Invigilator")]
     [ProducesResponseType(typeof(ApiResponse<AlertDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
-        var alert = await _alerts.GetByIdAsync(id, ct);
-        return Ok(ApiResponse<AlertDto>.Ok(alert));
+        var alert = await WithDetails(access.VisibleAlerts(GetCurrentUserId())).SingleOrDefaultAsync(a => a.Id == id, ct);
+        return alert is null ? NotFound() : Ok(ApiResponse<AlertDto>.Ok(alert.ToDto()));
     }
 
     /// <summary>Acknowledge an open alert. Requires Manager or Admin role.</summary>
@@ -137,10 +141,7 @@ public class AlertsController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Acknowledge(Guid id, CancellationToken ct)
     {
-        var userId = GetCurrentUserId();
-        var alert  = await _alerts.AcknowledgeAsync(id, userId, ct);
-        await _hub.Clients.All.AlertUpdated(alert);
-        return Ok(ApiResponse<AlertDto>.Ok(alert, "Alert acknowledged"));
+        return await ApplyDecision(id, userId => alerts.AcknowledgeAsync(id, userId, ct), ct);
     }
 
     /// <summary>Resolve an alert with an optional resolution note. Requires Manager or Admin role.</summary>
@@ -155,10 +156,63 @@ public class AlertsController : ControllerBase
         [FromBody] ResolveAlertDto dto,
         CancellationToken ct)
     {
+        return await ApplyDecision(id, userId => alerts.ResolveAsync(id, dto, userId, ct), ct);
+    }
+
+    public record ReviewRequest([Required] string Verdict, [StringLength(1000)] string? Note);
+
+    [HttpPut("{id:guid}/review"), Authorize(Roles = "Invigilator")]
+    public async Task<IActionResult> SubmitReview(Guid id, ReviewRequest request, CancellationToken ct)
+    {
+        if (request.Verdict is not ("Violation" or "FalseAlarm"))
+            return BadRequest(ApiResponse.Fail("Kết quả xác minh không hợp lệ."));
         var userId = GetCurrentUserId();
-        var alert  = await _alerts.ResolveAsync(id, dto, userId, ct);
-        await _hub.Clients.All.AlertUpdated(alert);
-        return Ok(ApiResponse<AlertDto>.Ok(alert, "Alert resolved"));
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockAlert(id, ct);
+        var alert = await WithDetails(access.VisibleAlerts(userId)).SingleOrDefaultAsync(a => a.Id == id, ct);
+        if (alert is null) return NotFound();
+        if (alert.Status is AlertStatus.Resolved or AlertStatus.Dismissed)
+            return Conflict(ApiResponse.Fail("Admin đã kết luận cảnh báo này."));
+        var reviewerName = await db.Users.Where(x => x.Id == userId).Select(x => x.FullName).SingleAsync(ct);
+        var review = await db.ExamAlertReviews.FindAsync([id, userId], ct);
+        if (review is null)
+        {
+            review = new ExamAlertReview { AlertId = id, ReviewerId = userId };
+            db.ExamAlertReviews.Add(review);
+        }
+        review.ReviewerName = reviewerName;
+        review.Verdict = request.Verdict;
+        review.Note = request.Note?.Trim();
+        review.ReviewedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        var dto = alert.ToDto() with { Reviews = [new(userId, reviewerName, review.Verdict, review.Note, review.ReviewedAt)] };
+        await access.PublishAsync(dto, updated: true);
+        return Ok(ApiResponse<AlertDto>.Ok(dto));
+    }
+
+    private IQueryable<Alert> WithDetails(IQueryable<Alert> query)
+    {
+        var userId = GetCurrentUserId();
+        var admin = User.IsInRole("Admin");
+        return query.AsNoTracking().Include(a => a.Detection).ThenInclude(d => d!.Camera)
+            .Include(a => a.AcknowledgedByUser).Include(a => a.ResolvedByUser)
+            .Include(a => a.ExamReviews.Where(review => admin || review.ReviewerId == userId));
+    }
+
+    private Task LockAlert(Guid id, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM alerts WHERE id = {id} FOR UPDATE", ct);
+
+    private async Task<IActionResult> ApplyDecision(Guid id, Func<Guid, Task<AlertDto>> decide, CancellationToken ct)
+    {
+        var userId = GetCurrentUserId();
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await LockAlert(id, ct);
+        if (!await access.VisibleAlerts(userId).AnyAsync(a => a.Id == id, ct)) return NotFound();
+        var alert = await decide(userId);
+        await transaction.CommitAsync(ct);
+        await access.PublishAsync(alert, updated: true);
+        return Ok(ApiResponse<AlertDto>.Ok(alert));
     }
 
     private Guid GetCurrentUserId()

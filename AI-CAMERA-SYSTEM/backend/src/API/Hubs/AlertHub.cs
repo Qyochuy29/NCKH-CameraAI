@@ -17,7 +17,7 @@ public interface IAlertHubClient
     Task SystemNotification(string message);
 }
 
-[Authorize]
+[Authorize(Roles = "Admin,Manager,Viewer,Invigilator")]
 public class AlertHub : Hub<IAlertHubClient>
 {
     private readonly ILogger<AlertHub> _logger;

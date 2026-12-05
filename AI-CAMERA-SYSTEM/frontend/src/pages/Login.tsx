@@ -30,7 +30,7 @@ const LoginPage: React.FC = () => {
       const { accessToken, refreshToken, user } = response.data.data;
       setAuth(accessToken, refreshToken, user);
       message.success('Đăng nhập thành công.');
-      navigate('/');
+      navigate(user.role === 'Invigilator' ? '/exams' : '/');
     } catch (error: any) {
       const status = error.response?.status;
       setLoginError(status === 401 ? 'Tên đăng nhập hoặc mật khẩu không đúng.'

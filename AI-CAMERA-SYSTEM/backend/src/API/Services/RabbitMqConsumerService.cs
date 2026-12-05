@@ -5,8 +5,6 @@ using AiCameraSystem.Application.Common.Interfaces;
 using AiCameraSystem.Application.DTOs.Alerts;
 using AiCameraSystem.Application.DTOs.Detections;
 using AiCameraSystem.Domain.Entities;
-using AiCameraSystem.API.Hubs;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -23,7 +21,6 @@ namespace AiCameraSystem.API.Services;
 public class RabbitMqConsumerService : BackgroundService
 {
     private readonly IServiceProvider _serviceProvider;
-    private readonly IHubContext<AlertHub, IAlertHubClient> _hubContext;
     private readonly ILogger<RabbitMqConsumerService> _logger;
     private readonly string _rabbitmqUrl;
     
@@ -37,12 +34,10 @@ public class RabbitMqConsumerService : BackgroundService
 
     public RabbitMqConsumerService(
         IServiceProvider serviceProvider,
-        IHubContext<AlertHub, IAlertHubClient> hubContext,
         IConfiguration configuration,
         ILogger<RabbitMqConsumerService> logger)
     {
         _serviceProvider = serviceProvider;
-        _hubContext = hubContext;
         _logger = logger;
         
         // Default to localhost if not found in env
@@ -109,7 +104,7 @@ public class RabbitMqConsumerService : BackgroundService
                 await using var scope = _serviceProvider.CreateAsyncScope();
                 var uow = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
                 
-                await ProcessEventAsync(message, uow, stoppingToken);
+                await ProcessEventAsync(message, uow, scope.ServiceProvider.GetRequiredService<ExamAlertAccess>(), stoppingToken);
                 
                 _channel.BasicAck(deliveryTag: ea.DeliveryTag, multiple: false);
             }
@@ -153,7 +148,7 @@ public class RabbitMqConsumerService : BackgroundService
         return Task.CompletedTask;
     }
 
-    private async Task ProcessEventAsync(string jsonMessage, IUnitOfWork uow, CancellationToken ct)
+    private async Task ProcessEventAsync(string jsonMessage, IUnitOfWork uow, ExamAlertAccess access, CancellationToken ct)
     {
         var backendReceivedAt = DateTime.UtcNow;
 
@@ -202,6 +197,7 @@ public class RabbitMqConsumerService : BackgroundService
                        
         var alertMessage = $"Phone usage detected with {Math.Round(confidence * 100, 1)}% confidence";
         var alert = Alert.Create(detection.Id, severity, alertMessage);
+        await access.CaptureRoomAsync(alert, cameraId, aiDetectedAt, ct);
         
         await uow.Alerts.AddAsync(alert, ct);
         await uow.SaveChangesAsync(ct);
@@ -215,18 +211,11 @@ public class RabbitMqConsumerService : BackgroundService
         var fullAlert = await uow.Alerts.GetByIdWithDetailsAsync(alert.Id, ct);
 
         // 6. Broadcast via SignalR
-        if (fullDetection != null)
-        {
-            var dto = fullDetection.ToDto() with 
-            { 
-                RabbitPublishedAt = rabbitPublishedAt,
-                SignalRSentAt = DateTime.UtcNow 
-            };
-            await _hubContext.Clients.All.ReceiveDetection(dto);
-        }
         if (fullAlert != null)
         {
-            await _hubContext.Clients.All.ReceiveAlert(fullAlert.ToDto());
+            var dto = fullDetection?.ToDto();
+            if (dto is not null) dto = dto with { RabbitPublishedAt = rabbitPublishedAt, SignalRSentAt = DateTime.UtcNow };
+            await access.PublishAsync(fullAlert.ToDto(), dto);
         }
 
         _logger.LogInformation("Processed detection from Camera {CameraId} and broadcasted alert", cameraId);

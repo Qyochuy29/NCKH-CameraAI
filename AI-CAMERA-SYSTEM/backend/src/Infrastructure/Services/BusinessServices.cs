@@ -30,7 +30,7 @@ public class CameraService : ICameraService
     public async Task<PagedResult<CameraDto>> GetAllAsync(CameraFilterDto filter, CancellationToken ct = default)
     {
         var (items, total) = await _uow.Cameras.GetPagedAsync(
-            filter.Search, filter.Status, filter.Page, filter.PageSize, ct);
+            filter.Search, filter.Status, filter.Page, filter.PageSize, ct, filter.IncludeExamRooms);
 
         return new PagedResult<CameraDto>(
             items.Select(c => c.ToDto()).ToList(),

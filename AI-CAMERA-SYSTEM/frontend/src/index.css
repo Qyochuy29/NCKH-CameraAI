@@ -97,10 +97,10 @@ body { background: #07110f; color: #edf7f2; }
 .header-user-badge { display: flex !important; align-items: center !important; gap: 10px !important; padding: 5px 7px 5px 5px !important; border-radius: 12px !important; cursor: pointer !important; max-width: 240px !important; min-width: 0 !important; height: 44px !important; }
 .header-user-badge:hover { background: rgba(255,255,255,.04) !important; }
 .header-user-badge > div { display: flex !important; flex-direction: column !important; justify-content: center !important; overflow: hidden !important; flex: 1 !important; min-width: 0 !important; height: 100% !important; }
-.header-user-badge strong, .header-user-badge span { display: block !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; line-height: 1.2 !important; margin: 0 !important; padding: 0 !important; }
-.header-user-badge strong { color: #e3f0ea !important; font-size: 12px !important; font-weight: 650 !important; }
-.header-user-badge span { margin-top: 2px !important; color: #71877e !important; font-size: 10px !important; text-transform: uppercase !important; }
-.user-avatar { color: #092018 !important; background: #69d2a3 !important; font-weight: 800; }
+.header-user-badge > div > strong, .header-user-badge > div > span { display: block !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; line-height: 1.2 !important; margin: 0 !important; padding: 0 !important; }
+.header-user-badge > div > strong { color: #e3f0ea !important; font-size: 12px !important; font-weight: 650 !important; }
+.header-user-badge > div > span { margin-top: 2px !important; color: #71877e !important; font-size: 10px !important; text-transform: uppercase !important; }
+.user-avatar { flex-shrink: 0; color: #092018 !important; background: #69d2a3 !important; font-weight: 800; }
 .app-content { min-height: calc(100vh - 76px); overflow: auto; padding: 34px; background: radial-gradient(circle at 80% -10%, rgba(105,210,163,.07), transparent 35%), #07110f; }
 .app-content h1 { color: #edf7f2; letter-spacing: -.025em; }
 .app-content .ant-card { border: 1px solid rgba(163,217,195,.1); border-radius: 15px; box-shadow: 0 12px 30px rgba(0,0,0,.12); }
@@ -155,8 +155,8 @@ body { background: #07110f; color: #edf7f2; }
 .header-health { color: #718279; }
 .header-icon { border-color: #e0e9e3; color: #6b8175; background: #fff; }
 .header-user-badge:hover { background: #f3f8f5 !important; }
-.header-user-badge strong { color: #294236 !important; }
-.header-user-badge span { color: #86988e !important; }
+.header-user-badge > div > strong { color: #294236 !important; }
+.header-user-badge > div > span { color: #86988e !important; }
 .user-avatar { color: #fff !important; background: #176b46 !important; }
 .app-content { background: #f7faf8; }
 .app-content h1 { color: #19372a; }

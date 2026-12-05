@@ -1,9 +1,12 @@
+using System.Net.Http.Headers;
 using System.Security.Claims;
 using AiCameraSystem.Application.Common.Interfaces;
 using AiCameraSystem.Application.DTOs.Cameras;
 using AiCameraSystem.Application.DTOs.Common;
+using AiCameraSystem.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace AiCameraSystem.API.Controllers;
 
@@ -21,6 +24,8 @@ public class CamerasController : ControllerBase
     private readonly ICameraService _cameras;
     private readonly ILogger<CamerasController> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly ApplicationDbContext _db;
+    private readonly string _mediaMtxBaseUrl;
     // Base URL của AI service — đọc từ cấu hình, fallback về địa chỉ mặc định khi chạy Docker
     private readonly string _aiServiceBaseUrl;
 
@@ -28,11 +33,14 @@ public class CamerasController : ControllerBase
         ICameraService cameras,
         ILogger<CamerasController> logger,
         IHttpClientFactory httpClientFactory,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        ApplicationDbContext db)
     {
         _cameras           = cameras;
         _logger            = logger;
         _httpClientFactory = httpClientFactory;
+        _db = db;
+        _mediaMtxBaseUrl = configuration["MediaMtx:BaseUrl"] ?? "http://127.0.0.1:8889";
         _aiServiceBaseUrl  = configuration["AiService:BaseUrl"] ?? "http://ai-service:8000";
     }
 
@@ -52,7 +60,7 @@ public class CamerasController : ControllerBase
         CancellationToken ct = default)
     {
         pageSize = Math.Min(pageSize, 100);  // Cap at 100 items per page
-        var filter = new CameraFilterDto(status, search, page, pageSize);
+        var filter = new CameraFilterDto(status, search, page, pageSize, IncludeExamRooms: User.IsInRole("Admin"));
         var result = await _cameras.GetAllAsync(filter, ct);
         return Ok(ApiResponse<PagedResult<CameraDto>>.Ok(result));
     }
@@ -65,6 +73,7 @@ public class CamerasController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {
+        if (await IsRestrictedExamCamera(id, ct)) return Forbid();
         var camera = await _cameras.GetByIdAsync(id, ct);
         return Ok(ApiResponse<CameraDto>.Ok(camera));
     }
@@ -97,6 +106,7 @@ public class CamerasController : ControllerBase
         [FromBody] UpdateCameraDto dto,
         CancellationToken ct)
     {
+        if (await IsRestrictedExamCamera(id, ct)) return Forbid();
         var userId = GetCurrentUserId();
         var camera = await _cameras.UpdateAsync(id, dto, userId, ct);
         return Ok(ApiResponse<CameraDto>.Ok(camera, "Camera updated successfully"));
@@ -122,6 +132,7 @@ public class CamerasController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> StartAi(Guid id, CancellationToken ct)
     {
+        if (await IsRestrictedExamCamera(id, ct)) return Forbid();
         var camera = await _cameras.GetByIdAsync(id, ct);
         if (camera == null) return NotFound(ApiResponse.Fail("Camera not found"));
 
@@ -160,6 +171,7 @@ public class CamerasController : ControllerBase
     [ProducesResponseType(typeof(ApiResponse), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> StopAi(Guid id, CancellationToken ct)
     {
+        if (await IsRestrictedExamCamera(id, ct)) return Forbid();
         try
         {
             var client = _httpClientFactory.CreateClient();
@@ -185,6 +197,34 @@ public class CamerasController : ControllerBase
             return BadRequest(ApiResponse.Fail("Could not reach AI Service"));
         }
     }
+
+    [HttpPost("{id:guid}/whep")]
+    [Authorize(Roles = "Admin,Manager,Viewer")]
+    [RequestSizeLimit(256_000)]
+    public async Task<IActionResult> LegacyPreview(Guid id, CancellationToken ct)
+    {
+        if (await IsRestrictedExamCamera(id, ct)) return Forbid();
+        if (!await _db.Cameras.AnyAsync(x => x.Id == id, ct)) return NotFound();
+        using var client = _httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(12);
+        using var offer = new StreamContent(Request.Body);
+        offer.Headers.ContentType = new MediaTypeHeaderValue("application/sdp");
+        try
+        {
+            using var answer = await client.PostAsync($"{_mediaMtxBaseUrl.TrimEnd('/')}/{id}/whep", offer, ct);
+            if (!answer.IsSuccessStatusCode) return StatusCode((int)answer.StatusCode);
+            return Content(await answer.Content.ReadAsStringAsync(ct), "application/sdp");
+        }
+        catch (HttpRequestException) { return StatusCode(StatusCodes.Status503ServiceUnavailable); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status504GatewayTimeout);
+        }
+    }
+
+    private Task<bool> IsRestrictedExamCamera(Guid id, CancellationToken ct) =>
+        User.IsInRole("Admin") ? Task.FromResult(false)
+            : _db.Cameras.AnyAsync(x => x.Id == id && x.ExamRoomId != null, ct);
 
     public record ValidateRtspDto(string RtspUrl);
 
