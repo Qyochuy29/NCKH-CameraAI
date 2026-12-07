@@ -45,8 +45,16 @@ class PipelineEngine:
         self.event_sender = EventSender(settings.rabbitmq_url)
         self.broker_task = None
         self.inference_lock = asyncio.Lock()
+        phone_verifier = None
+        if settings.phone_verifier_model_path:
+            from app.services.phone_verifier import PhoneVerifier
+            phone_verifier = PhoneVerifier(
+                settings.phone_verifier_model_path, settings.yolo_device, settings.phone_verifier_threshold,
+            )
         self.incidents = PhoneIncidents(settings.backend_base_url, settings.ai_event_ingest_secret,
-                                        settings.alert_outbox_directory)
+                                        settings.alert_outbox_directory,
+                                        confirmation_seconds=settings.phone_confirmation_seconds,
+                                        phone_verifier=phone_verifier)
 
     async def start(self):
         await self.incidents.start()
@@ -230,5 +238,7 @@ async def health_check():
             "model": os.path.basename(settings.yolo_model_path), "device": settings.yolo_device,
             "inference_image_size": settings.inference_image_size,
             "phone_confidence_threshold": settings.phone_confidence_threshold,
+            "phone_confirmation_seconds": settings.phone_confirmation_seconds,
+            "phone_verifier_enabled": bool(settings.phone_verifier_model_path),
             "phone_alerts": "ready" if engine.incidents.enabled else "disabled",
             "event_broker_connected": broker_connected, "active_streams": len(engine.stream_readers)}

@@ -1,145 +1,88 @@
-# 🎯 AI-CAMERA-SYSTEM
+# AI Camera System
 
-> **Enterprise AI Camera Monitoring System** — Real-time mobile phone detection via CCTV cameras using YOLO + OpenCV, served through a microservice architecture.
+Tài liệu kỹ thuật cho [NCKH CameraAI](../README.md). README ở gốc repo ghi trạng thái triển khai, kết quả đo và lộ trình nghiên cứu.
 
----
+## Luồng xử lý đang dùng
 
-## Architecture Overview
+| Thành phần | Vai trò |
+| --- | --- |
+| React, TypeScript, Vite | Đăng nhập, quản lý camera và phòng thi, xem luồng trực tiếp, nhận cảnh báo và xem bằng chứng. |
+| ASP.NET Core 8, EF Core, SignalR | API, xác thực, phân quyền, quản lý dữ liệu và thông báo thời gian thực. |
+| Python 3.11, FastAPI, YOLO, OpenCV | Nhận ảnh webcam qua WebSocket hoặc HTTPS, xử lý RTSP, phát hiện người và điện thoại. |
+| PostgreSQL | Lưu tài khoản, camera, ca thi, nhận diện và cảnh báo. |
+| MediaMTX, FFmpeg | Gateway video RTSP/WebRTC và xử lý xem trước camera. |
+| RabbitMQ | Broker cho luồng sự kiện. Luồng lưu ảnh bằng chứng hiện gửi qua API nội bộ từ hàng đợi bền vững của AI. |
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         NGINX Gateway                           │
-│                      port 80 / 443 (TLS)                        │
-└────────────┬───────────────────────────────────┬────────────────┘
-             │                                   │
-     ┌───────▼───────┐                  ┌────────▼────────┐
-     │   Frontend    │                  │   Backend API   │
-     │  React + TS   │                  │ ASP.NET Core 8  │
-     │  Vite / SPA   │                  │  JWT + SignalR  │
-     └───────────────┘                  └──┬──┬──┬────────┘
-                                           │  │  │
-                           ┌───────────────┘  │  └──────────────────┐
-                           ▼                  ▼                     ▼
-                   ┌────────────┐     ┌────────────┐       ┌──────────────┐
-                   │ AI Service │     │ PostgreSQL  │       │    Neo4j     │
-                   │  FastAPI   │     │  (primary   │       │  (graph DB)  │
-                   │ YOLO+OpenCV│     │   store)    │       │  movements   │
-                   └──────┬─────┘     └────────────┘       └──────────────┘
-                          │
-                   ┌──────▼─────┐     ┌────────────┐
-                   │  RabbitMQ  │     │   Redis     │
-                   │  (frames + │     │  (cache +   │
-                   │  results)  │     │  sessions)  │
-                   └────────────┘     └────────────┘
-```
+Webcam trên laptop gửi ảnh tới AI trên PC. Khi một nguồn đủ điều kiện cảnh báo, AI chọn ảnh bằng chứng, ghi hàng đợi cục bộ và gửi sự kiện sang backend. API lưu thông tin vào PostgreSQL và phát thông báo qua SignalR. Truy cập ảnh bằng chứng yêu cầu đăng nhập và có quyền xem cảnh báo.
 
-## Tech Stack
+## Chuẩn bị máy Windows
 
-| Layer | Technology |
-|---|---|
-| Frontend | React 18, TypeScript, Vite, Zustand, TanStack Query, SignalR |
-| Backend | ASP.NET Core 8, C#, EF Core, MediatR, Clean Architecture |
-| AI | Python 3.11, FastAPI, Ultralytics YOLO, OpenCV |
-| Primary DB | PostgreSQL 16 |
-| Graph DB | Neo4j 5.18 (APOC) |
-| Cache | Redis 7.2 |
-| Messaging | RabbitMQ 3.13 |
-| Gateway | Nginx 1.25 |
-| Infrastructure | Docker, Docker Compose |
+1. Cài **Node.js 22**, **.NET SDK 8**, **Python 3.11** và **PostgreSQL 16**, cùng các công cụ **Erlang, RabbitMQ, MediaMTX, FFmpeg**. Bản Windows đã kiểm tra dùng RabbitMQ **4.4.0**. Xem [bố trí các dịch vụ native](documentation/runbooks/WINDOWS_SETUP_STATUS.md).
+2. Tạo `.env` từ [mẫu](.env.example), thay các giá trị mẫu bằng thông tin cục bộ. Tạo database và tài khoản PostgreSQL khớp với cấu hình, bật extensions `uuid-ossp` và `pgcrypto` trong database. Backend áp dụng EF Core migrations khi khởi động.
+3. Đặt trọng số YOLO tại `ai-service/weights/`. Bản GPU đã kiểm tra dùng [YOLOv8m](https://github.com/ultralytics/assets/releases/download/v8.2.0/yolov8m.pt) với PyTorch CUDA 12.4. Trong `.env`, đặt `YOLO_MODEL_PATH=/app/weights/yolov8m.pt` và `YOLO_DEVICE=cuda:0`.
+4. Từ thư mục `AI-CAMERA-SYSTEM`, cài phụ thuộc và build:
 
-## Repository Structure
+```powershell
+Push-Location frontend
+npm.cmd ci
+npm.cmd run build
+Pop-Location
 
-```
-AI-CAMERA-SYSTEM/
-├── frontend/                   # React + TypeScript SPA
-│   ├── src/
-│   │   ├── api/client.ts       # Axios + JWT interceptors
-│   │   ├── types/index.ts      # All domain TypeScript types
-│   │   ├── App.tsx             # React Router route tree
-│   │   └── index.css           # Dark-mode design token system
-│   ├── Dockerfile              # Multi-stage: dev → build → nginx
-│   ├── package.json
-│   └── vite.config.ts
-│
-├── backend/                    # ASP.NET Core 8 Web API (C#)
-│   ├── src/
-│   │   ├── API/                # Controllers, Hubs, Program.cs
-│   │   ├── Application/        # CQRS, interfaces, DTOs (MediatR)
-│   │   ├── Domain/             # Entities, DDD base classes
-│   │   └── Infrastructure/     # EF Core, Redis, RabbitMQ, Neo4j, HTTP
-│   ├── Dockerfile
-│   └── AI-CAMERA-SYSTEM.sln
-│
-├── ai-service/                 # FastAPI + YOLO + OpenCV
-│   ├── app/
-│   │   ├── main.py             # FastAPI app + lifespan hooks
-│   │   ├── core/               # config.py, logging.py
-│   │   ├── routers/            # health, detect, stream
-│   │   ├── services/           # yolo_service, opencv_service, rabbitmq_service
-│   │   └── models/schemas.py   # Pydantic request/response models
-│   ├── Dockerfile
-│   └── requirements.txt
-│
-├── database/
-│   ├── postgres/init/          # 01_schema.sql, 02_seed.sql
-│   ├── neo4j/init/             # 01_constraints.cypher, 02_indexes.cypher
-│   └── redis/redis.conf
-│
-├── docker/
-│   ├── nginx/                  # nginx.conf (dev), nginx.prod.conf, ssl/
-│   └── rabbitmq/               # rabbitmq.conf, definitions.json
-│
-├── documentation/
-│   ├── architecture/           # ARCHITECTURE.md, NETWORK_DESIGN.md, SERVICE_COMMUNICATION.md
-│   └── runbooks/               # LOCAL_SETUP.md
-│
-├── docker-compose.yml          # Base service definitions
-├── docker-compose.override.yml # Dev: hot-reload, exposed ports
-├── docker-compose.prod.yml     # Prod: resource limits, TLS, no debug ports
-├── .env.example                # Environment variable template
-├── Makefile                    # Developer convenience commands
-└── .gitignore
+dotnet build .\backend\src\API\API.csproj
+
+Push-Location ai-service
+python -m venv .venv-gpu
+.\.venv-gpu\Scripts\python.exe -m pip install -r requirements-gpu.txt -r requirements-dev.txt
+Pop-Location
 ```
 
-## Quick Start
+Với CPU, dùng `.venv`, `requirements.txt` và đặt `YOLO_DEVICE=cpu`. Script Windows chọn môi trường Python theo cấu hình thiết bị.
 
-```bash
-# 1. Copy and configure environment
-cp .env.example .env
-# Edit .env — fill in all CHANGE_ME_* values
+### Khởi động và kiểm tra
 
-# 2. Start all services (development)
-make up
-
-# 3. Apply database migrations
-make db-migrate
-
-# 4. Open the dashboard
-open http://localhost
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-native.ps1
 ```
 
-## Make Targets
+| Thành phần | Địa chỉ native |
+| --- | --- |
+| Frontend | http://localhost:3000 |
+| Backend health | http://127.0.0.1:5000/health |
+| Swagger | http://127.0.0.1:5000/swagger |
+| AI health qua frontend | http://localhost:3000/ai/health |
 
-| Command | Description |
-|---|---|
-| `make up` | Start all services (dev mode with hot-reload) |
-| `make down` | Stop all services |
-| `make logs` | Tail all service logs |
-| `make ps` | Show service status |
-| `make db-migrate` | Apply EF Core migrations |
-| `make db-migration-add NAME=X` | Create a new migration |
-| `make test` | Run all tests |
-| `make prod-up` | Start in production mode |
-| `make shell-backend` | Open shell in backend container |
-| `make shell-ai` | Open shell in AI service container |
+Để truy cập từ laptop cùng LAN, chạy `scripts/start-lan.ps1 -Address <IP-LAN-của-PC>`. Đọc địa chỉ HTTPS và đường dẫn chứng chỉ công khai mà script in ra. Hướng dẫn tin cậy CA trên laptop và cấu hình tường lửa nằm trong [runbook webcam LAN](documentation/runbooks/LAPTOP_WEBCAM_LAN.md).
 
-## Documentation
+## Cấu hình cảnh báo
 
-- [Architecture Overview](documentation/architecture/ARCHITECTURE.md)
-- [Network Design](documentation/architecture/NETWORK_DESIGN.md)
-- [Service Communication](documentation/architecture/SERVICE_COMMUNICATION.md)
-- [Local Setup Guide](documentation/runbooks/LOCAL_SETUP.md)
+| Biến môi trường | Giá trị mẫu và cách dùng |
+| --- | --- |
+| `PHONE_CONFIRMATION_SECONDS` | Mặc định chung là `2.0`. Đặt `1.5` trong `.env` để tái lập cấu hình Windows đã kiểm tra. Script native và Compose chuyển cùng giá trị cho AI và backend. |
+| `PHONE_CONFIDENCE_THRESHOLD` | `0.20` ở bản đã kiểm tra trên Windows. |
+| `INFERENCE_IMAGE_SIZE` | `768` ở bản đã kiểm tra trên Windows. |
+| `PHONE_VERIFIER_MODEL_PATH` | Để trống ở cấu hình hiện tại. Bộ lọc MobileNet được dùng trong thử nghiệm ngoại tuyến. |
+| `AI_EVENT_INGEST_SECRET` | Khóa ngẫu nhiên dùng giữa AI và API nội bộ. Script Windows có thể sinh khóa khi thiếu. |
 
----
+Khởi động lại AI và backend sau khi đổi thời gian xác nhận để cả hai dịch vụ áp dụng cùng giá trị.
 
-> **Status**: Architecture scaffold complete. Business logic implementation in progress.
+## Chạy lại kiểm thử
+
+```powershell
+Push-Location ai-service
+.\.venv-gpu\Scripts\python.exe -m pytest -q
+Pop-Location
+
+Push-Location frontend
+npm.cmd run typecheck
+Pop-Location
+```
+
+Các script kiểm thử video nằm trong `ai-service/`:
+
+- [benchmark_videos.py](ai-service/benchmark_videos.py) chạy YOLO trên thư mục MP4 và xuất video kèm khung, CSV dự đoán và cấu hình.
+- [evaluate_video_benchmark.py](ai-service/evaluate_video_benchmark.py) đối chiếu CSV dự đoán với nhãn thủ công và phát lại quy tắc xác nhận cảnh báo theo thời điểm video.
+- [benchmark_pose.py](ai-service/benchmark_pose.py) chạy YOLO Pose và ByteTrack ngoại tuyến, xuất video khung xương và số liệu khoảng cách cổ tay–vùng điện thoại.
+
+Chạy từng script với `--help` để xem cách truyền thư mục video, file nhãn và đường dẫn trọng số. Bản thử dùng clip Pexels của các tình huống [dùng điện thoại](https://www.pexels.com/video/a-person-scrolling-up-and-down-the-photos-stored-on-a-smartphone-3245303/), [dùng máy tính cầm tay](https://www.pexels.com/video/a-person-using-a-calculator-8276001/), [viết bài](https://www.pexels.com/video/person-writing-on-notebook-8731583/), [điện thoại bị giấy che](https://www.pexels.com/video/student-hiding-her-smartphone-7092092/), [một người dùng điện thoại trong giờ thi](https://www.pexels.com/video/a-student-cheating-during-an-exam-7092065/), [hai người trong cảnh thi](https://www.pexels.com/video/students-cheating-during-an-exam-7092271/) và [điện thoại cạnh máy tính cầm tay](https://www.pexels.com/video/student-hiding-his-smartphone-with-a-scientific-calculator-7092117/). File MP4 và kết quả sinh ra được lưu cục bộ dưới `local-data/`.
+
+Repo cũng có cấu hình [Docker Compose](docker-compose.yml) và các lệnh [Makefile](Makefile). Xem [hướng dẫn Docker](documentation/03_Docker_Deployment.md), [thiết kế mạng](documentation/architecture/NETWORK_DESIGN.md) và [tài liệu cảnh báo](documentation/runbooks/PHONE_ALERTS.md). Các runbook viết ở những đợt kiểm thử trước phản ánh cấu hình và địa chỉ của từng đợt.

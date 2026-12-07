@@ -2,6 +2,7 @@ import asyncio
 import base64
 from datetime import datetime, timedelta, timezone
 import json
+from types import SimpleNamespace
 from uuid import uuid4
 
 import cv2
@@ -35,6 +36,32 @@ async def confirm(incidents, clock, camera, data):
         result = await incidents.observe(camera, data, frame())
         clock.value += .5
     return result
+
+
+@pytest.mark.asyncio
+async def test_fast_confirmation_verifies_boxes_and_signals_delivery(tmp_path):
+    clock = Clock()
+    incidents = PhoneIncidents(
+        'http://backend.test', 'x'*48, tmp_path, clock.monotonic, clock.wall,
+        confirmation_seconds=.8,
+        phone_verifier=SimpleNamespace(verify=lambda image, boxes: [box for box in boxes if box['confidence'] >= .9]),
+    )
+    camera, data = str(uuid4()), np.zeros((64, 64, 3), np.uint8)
+    try:
+        assert (await incidents.observe(camera, data, frame(confidence=.8)))['state'] == 'idle'
+        started = clock.value
+        for elapsed in (0, .21, .41, .61, .79):
+            clock.value = started + elapsed
+            assert (await incidents.observe(camera, data, frame(confidence=.95)))['state'] == 'confirming'
+            assert not incidents.delivery_ready.is_set()
+        clock.value = started + .81
+        result = await incidents.observe(camera, data, frame(confidence=.95))
+        assert result['state'] == 'saving'
+        assert result['confirmed_seconds'] == .8
+        assert incidents.delivery_ready.is_set()
+        assert len(incidents.jobs) == 1
+    finally:
+        await incidents.stop()
 
 
 @pytest.mark.asyncio

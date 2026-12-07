@@ -9,7 +9,22 @@ foreach ($line in Get-Content (Join-Path $projectRoot '.env')) {
 $logDir = Join-Path $projectRoot 'logs/native'
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 
+if (!(Get-NetTCPConnection -State Listen -LocalPort 5432 -ErrorAction SilentlyContinue)) {
+    $pgCtl = Join-Path $projectRoot 'tmp/native/pgsql/bin/pg_ctl.exe'
+    $pgData = Join-Path $projectRoot 'local-data/postgres'
+    if (!(Test-Path -LiteralPath $pgCtl) -or !(Test-Path -LiteralPath (Join-Path $pgData 'PG_VERSION'))) {
+        throw 'Start the PostgreSQL service or initialize the project-local PostgreSQL cluster first.'
+    }
+    & $pgCtl start -D $pgData -l (Join-Path $logDir 'postgres.log') -o '-h 127.0.0.1 -p 5432' -w -t 45
+    if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not start. See logs/native/postgres.log.' }
+}
+
 & (Join-Path $PSScriptRoot 'start-native-broker.ps1')
+$brokerDeadline = (Get-Date).AddSeconds(45)
+while (!(Get-NetTCPConnection -State Listen -LocalPort 5672 -ErrorAction SilentlyContinue)) {
+    if ((Get-Date) -ge $brokerDeadline) { throw 'RabbitMQ did not open port 5672. See tmp/native/rabbit-state/log.' }
+    Start-Sleep -Milliseconds 500
+}
 
 function Start-NativeProcess($name, $port, $executable, $arguments, $directory) {
     if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
@@ -43,6 +58,8 @@ if (!$settings['AI_EVENT_INGEST_SECRET']) {
 }
 $env:Webcam__IngestSecret = $settings['AI_EVENT_INGEST_SECRET']
 $env:AI_EVENT_INGEST_SECRET = $settings['AI_EVENT_INGEST_SECRET']
+$env:PHONE_CONFIRMATION_SECONDS = if ($settings['PHONE_CONFIRMATION_SECONDS']) { $settings['PHONE_CONFIRMATION_SECONDS'] } else { '2.0' }
+$env:Webcam__ConfirmationSeconds = $env:PHONE_CONFIRMATION_SECONDS
 $env:BACKEND_BASE_URL = 'http://127.0.0.1:5000'
 $env:Evidence__Directory = Join-Path $projectRoot 'local-data/evidence'
 $env:ALERT_OUTBOX_DIRECTORY = Join-Path $projectRoot 'local-data/ai-outbox'
@@ -52,8 +69,17 @@ $env:JWT_AUDIENCE = $settings['JWT_AUDIENCE']
 $modelName = if ($settings['YOLO_MODEL_PATH']) { Split-Path $settings['YOLO_MODEL_PATH'] -Leaf } else { 'yolov8n.pt' }
 $env:YOLO_MODEL_PATH = Join-Path $projectRoot "ai-service/weights/$modelName"
 $env:YOLO_DEVICE = if ($settings['YOLO_DEVICE']) { $settings['YOLO_DEVICE'] } else { 'cpu' }
-foreach ($key in 'INFERENCE_IMAGE_SIZE','PERSON_CONFIDENCE_THRESHOLD','PHONE_CONFIDENCE_THRESHOLD') {
+foreach ($key in 'INFERENCE_IMAGE_SIZE','PERSON_CONFIDENCE_THRESHOLD','PHONE_CONFIDENCE_THRESHOLD','PHONE_VERIFIER_THRESHOLD') {
     if ($settings[$key]) { [Environment]::SetEnvironmentVariable($key, $settings[$key], 'Process') }
+}
+if ($settings['PHONE_VERIFIER_MODEL_PATH']) {
+    $verifierName = Split-Path $settings['PHONE_VERIFIER_MODEL_PATH'] -Leaf
+    $env:PHONE_VERIFIER_MODEL_PATH = Join-Path $projectRoot "ai-service/weights/$verifierName"
+}
+
+$ffmpeg = Join-Path $projectRoot 'tmp/native/ffmpeg/bin/ffmpeg.exe'
+if (Test-Path -LiteralPath $ffmpeg) {
+    $env:ExamCameras__FFmpegPath = $ffmpeg
 }
 
 $dotnet = Join-Path $env:ProgramFiles 'dotnet/dotnet.exe'
@@ -83,6 +109,8 @@ if (Test-Path -LiteralPath $mediaExecutable) {
     $mediaConfig = Join-Path $PSScriptRoot 'mediamtx-native.yml'
     Start-NativeProcess 'mediamtx' 8889 $mediaExecutable @('"' + $mediaConfig + '"') $projectRoot
 }
-$node = (Get-Command node -ErrorAction Stop).Source
+$node = (Get-Command node -CommandType Application -ErrorAction SilentlyContinue).Source
+if (!$node) { $node = Join-Path $env:ProgramFiles 'nodejs/node.exe' }
+if (!(Test-Path -LiteralPath $node)) { throw 'Install Node.js before starting the frontend.' }
 Start-NativeProcess 'frontend' 3000 $node @('node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '3000', '--strictPort') (Join-Path $projectRoot 'frontend')
 Write-Host 'Dashboard: http://localhost:3000 (startup continues in the background).'

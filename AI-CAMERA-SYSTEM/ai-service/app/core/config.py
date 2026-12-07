@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -5,6 +6,9 @@ class Settings(BaseSettings):
     yolo_confidence_threshold: float = 0.25
     person_confidence_threshold: float = 0.45
     phone_confidence_threshold: float = 0.20
+    phone_confirmation_seconds: float = Field(default=2.0, gt=0, allow_inf_nan=False)
+    phone_verifier_model_path: str = ""
+    phone_verifier_threshold: float = Field(default=0.45, ge=0, le=1)
     inference_image_size: int = 768
     yolo_device: str = "cpu"
     frame_skip_interval: int = 2

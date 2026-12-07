@@ -77,8 +77,10 @@ public class IncidentIngestController(ApplicationDbContext db, IConfiguration co
     {
         if (!IsTrusted()) return Unauthorized();
         var now = DateTimeOffset.UtcNow;
+        var confirmationSeconds = config.GetValue("Webcam:ConfirmationSeconds", 2.0);
         if (body.EventId == Guid.Empty || body.CameraId == Guid.Empty || body.Confidence is < 0 or > 1 ||
-            body.ConfirmedAt - body.StartedAt < TimeSpan.FromSeconds(2) || body.LastSeenAt < body.StartedAt ||
+            !double.IsFinite(confirmationSeconds) || confirmationSeconds <= 0 ||
+            (body.ConfirmedAt - body.StartedAt).TotalSeconds < confirmationSeconds || body.LastSeenAt < body.StartedAt ||
             body.DetectedAt < body.StartedAt || body.DetectedAt > body.LastSeenAt || body.ConfirmedAt > now.AddMinutes(1) ||
             body.EndedAt.HasValue && body.EndedAt < body.LastSeenAt || body.BoundingBoxes.ValueKind != JsonValueKind.Array ||
             body.BoundingBoxes.GetArrayLength() is < 1 or > 100)

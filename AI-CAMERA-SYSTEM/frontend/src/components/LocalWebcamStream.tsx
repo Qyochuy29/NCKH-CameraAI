@@ -24,6 +24,7 @@ export default function LocalWebcamStream({ active, onClose }: { active: boolean
   const [performanceStats, setPerformanceStats] = useState<PerformanceSample | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [incident, setIncident] = useState<Incident>();
+  const [confirmationSeconds, setConfirmationSeconds] = useState(2);
   const [sourceName, setSourceName] = useState('');
 
   useEffect(() => {
@@ -156,6 +157,9 @@ export default function LocalWebcamStream({ active, onClose }: { active: boolean
           const health = response.ok ? await response.json() : null;
           if (health?.webcam_preview !== 'ready') return fail('Dịch vụ AI chưa sẵn sàng. Vui lòng thử lại sau.');
           if (health?.phone_alerts !== 'ready') return fail('AI nhận diện đã sẵn sàng nhưng dịch vụ lưu cảnh báo chưa được cấu hình.');
+          if (typeof health.phone_confirmation_seconds === 'number' && health.phone_confirmation_seconds > 0) {
+            setConfirmationSeconds(health.phone_confirmation_seconds);
+          }
         } catch {
           return fail('Không kết nối được AI qua địa chỉ web hiện tại.');
         }
@@ -218,13 +222,13 @@ export default function LocalWebcamStream({ active, onClose }: { active: boolean
       <p>Mã hóa ảnh {performanceStats.encode.toFixed(1)} ms · Giải mã {performanceStats.decode.toFixed(1)} ms · Chờ AI {performanceStats.queue.toFixed(1)} ms · Suy luận {performanceStats.inference.toFixed(1)} ms</p>
       <p>Ngoài máy chủ (ước tính) {performanceStats.outsideServer.toFixed(1)} ms · {(performanceStats.payloadBytes / 1024).toFixed(1)} KiB/khung · Tải lên ước tính {(performanceStats.payloadBytes * 8 / performanceStats.cycle / 1000).toFixed(2)} Mbps</p>
     </div>}
-    <p>{sourceName && <strong>{sourceName} · </strong>}Điện thoại xuất hiện ổn định 2 giây sẽ tạo cảnh báo và lưu một ảnh bằng chứng. Không lưu video.</p>
+    <p>{sourceName && <strong>{sourceName} · </strong>}Điện thoại xuất hiện ổn định {confirmationSeconds} giây sẽ tạo cảnh báo và lưu một ảnh bằng chứng. Không lưu video.</p>
     {error && <div className="mb-3">
       <p role="alert" className="text-red-400">{error}</p>
       <Button onClick={() => { unlockAlertSound(); setAttempt(value => value + 1); }}>Kết nối lại webcam</Button>
     </div>}
     {!error && <div role="status" aria-label="Trạng thái cảnh báo điện thoại">
-      {incident?.state === 'confirming' && <p>Đang xác nhận điện thoại… {incident.confirmed_seconds?.toFixed(1)}/2 giây</p>}
+      {incident?.state === 'confirming' && <p>Đang xác nhận điện thoại… {incident.confirmed_seconds?.toFixed(1)}/{confirmationSeconds} giây</p>}
       {incident?.state === 'saving' && <p>Đã xác nhận điện thoại. Đang gửi và lưu cảnh báo…</p>}
       {incident?.state === 'alerted' && <p>Đã lưu cảnh báo và ảnh bằng chứng. {incident.alert_id && <Link to={alertLink(incident.alert_id)}>Xem cảnh báo</Link>}</p>}
       {incident?.state === 'cooldown' && <p>Sự kiện đã kết thúc. Chờ {incident.cooldown_seconds?.toFixed(0)} giây trước cảnh báo tiếp theo.</p>}

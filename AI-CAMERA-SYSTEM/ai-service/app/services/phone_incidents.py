@@ -21,15 +21,19 @@ def utcnow():
 
 
 class PhoneIncidents:
-    def __init__(self, base_url, secret, directory, clock=time.monotonic, wall_clock=utcnow):
+    def __init__(self, base_url, secret, directory, clock=time.monotonic, wall_clock=utcnow,
+                 *, confirmation_seconds=2.0, phone_verifier=None):
         self.secret = secret
         self.directory = Path(directory)
         self.clock, self.wall_clock = clock, wall_clock
+        self.confirmation_seconds = confirmation_seconds
+        self.phone_verifier = phone_verifier
         self.client = httpx.AsyncClient(base_url=base_url.rstrip('/'), timeout=5,
                                        headers={'X-AI-Ingest-Key': secret}, trust_env=False)
         self.states, self.jobs, self.bindings = {}, {}, {}
         self.retries = {}
         self.lock = asyncio.Lock()
+        self.delivery_ready = asyncio.Event()
         self.worker = None
 
     @property
@@ -110,7 +114,7 @@ class PhoneIncidents:
         self._reset_candidate(state)
 
     @staticmethod
-    def _snapshot(data, width, height):
+    def _image(data, width, height):
         if isinstance(data, np.ndarray):
             image = data
         else:
@@ -120,15 +124,26 @@ class PhoneIncidents:
             raise ValueError('Invalid evidence image')
         if image.shape[1] != width or image.shape[0] != height:
             image = cv2.resize(image, (width, height))
+        return image
+
+    @staticmethod
+    def _snapshot(data, width, height):
+        image = PhoneIncidents._image(data, width, height)
         ok, jpeg = cv2.imencode('.jpg', image, [cv2.IMWRITE_JPEG_QUALITY, 85])
         if not ok:
             raise ValueError('Cannot encode evidence')
         return base64.b64encode(jpeg).decode('ascii')
 
+    def _verify_phones(self, data, result, phones):
+        image = self._image(data, result['frame_width'], result['frame_height'])
+        return self.phone_verifier.verify(image, phones)
+
     async def observe(self, camera_id, data, result):
         now, wall = self.clock(), self.wall_clock()
         stamp = wall.isoformat()
         phones = [d for d in result['detections'] if d['label'] == 'cell phone']
+        if self.phone_verifier is not None and phones:
+            phones = await asyncio.to_thread(self._verify_phones, data, result, phones)
         async with self.lock:
             key = str(camera_id)
             if key not in self.states:
@@ -162,7 +177,8 @@ class PhoneIncidents:
                         state.update(best_conf=confidence, best_data=data, best_boxes=copy.deepcopy(phones),
                                      best_at=stamp, best_size=(result['frame_width'], result['frame_height']))
                     elapsed = (wall-datetime.fromisoformat(state['started_at'])).total_seconds()
-                    if now-state['first_seen'] >= 2 and elapsed >= 2 and state['count'] >= 3:
+                    if (now-state['first_seen'] >= self.confirmation_seconds
+                            and elapsed >= self.confirmation_seconds and state['count'] >= 3):
                         if len(self.jobs) >= 1000:
                             return {'state': 'unavailable', 'message': 'Hàng đợi cảnh báo đầy; ảnh chưa được lưu.'}
                         event_id = str(uuid4())
@@ -179,6 +195,7 @@ class PhoneIncidents:
                             raise
                         state['event_id'] = event_id
                         state['best_data'] = None
+                        self.delivery_ready.set()
             elif not state['event_id'] and state['last_seen'] is not None and now-state['last_seen'] > .75:
                 self._reset_candidate(state)
             job = self.jobs.get(state['event_id']) if state['event_id'] else None
@@ -192,7 +209,7 @@ class PhoneIncidents:
                 status = 'confirming'
             else:
                 status = 'idle'
-            return {'state': status, 'confirmed_seconds': round(min(2, now-state['first_seen']), 1) if state['first_seen'] is not None else 0,
+            return {'state': status, 'confirmed_seconds': round(min(self.confirmation_seconds, now-state['first_seen']), 1) if state['first_seen'] is not None else 0,
                     'alert_id': state['alert_id'], 'cooldown_seconds': round(max(0, state['rearm_after']-now), 1)}
 
     async def end(self, camera_id):
@@ -203,7 +220,11 @@ class PhoneIncidents:
 
     async def _run(self):
         while True:
-            await asyncio.sleep(.5)
+            try:
+                await asyncio.wait_for(self.delivery_ready.wait(), timeout=.5)
+            except TimeoutError:
+                pass
+            self.delivery_ready.clear()
             async with self.lock:
                 now = self.clock()
                 for state in self.states.values():
