@@ -41,19 +41,43 @@ Cài đặt cho máy mới, yêu cầu môi trường, cổng dịch vụ và l�
 
 Kết quả trên dùng clip mẫu. Cần kiểm thử độc lập trên camera phòng thi thật, nhiều khoảng cách và ánh sáng. Mốc 1,5 giây là thời gian xác nhận cấu hình. Độ trễ đến chuông trên laptop gồm thêm các bước gửi ảnh, lưu sự kiện và hiển thị.
 
-## Lộ trình từ đầu dự án đến các bước tiếp theo
+## Trạng thái lộ trình
 
-| Bước | Trạng thái | Việc đã làm hoặc cần thực hiện |
+| Mốc | Trạng thái | Kết quả hoặc phần còn thiếu |
 | --- | --- | --- |
-| 1. Dựng fullstack | Đã kiểm tra | Cài Node.js, .NET, Python, PostgreSQL, RabbitMQ, FFmpeg và MediaMTX. Chạy frontend, API và AI trên Windows. |
-| 2. Kết nối webcam, RTSP và LAN | Đã kiểm tra trên bản demo | Chạy suy luận qua WebSocket, mở HTTPS trên LAN và đọc RTSP mô phỏng. Tiếp theo kiểm thử camera RTSP thật và nhiều luồng song song. |
-| 3. Cảnh báo và ảnh bằng chứng | Đã triển khai | Xác nhận theo thời gian, chọn ảnh JPEG, lưu trong luồng cảnh báo hiện có và giảm thời gian chờ gửi ảnh. Kiểm tra cấu hình 1,5 giây giữa AI, API và web. |
-| 4. Chuẩn bị và chấm 7 video mẫu | Đã thực hiện | Gán nhãn theo thời gian, chạy YOLO, đối chiếu phát hiện theo khung và phát lại quy tắc cảnh báo. So sánh độ phân giải, ngưỡng và thử bộ lọc nhanh. |
-| 5. Phân biệt điện thoại với vật tương tự | Đang nghiên cứu | Thu thập clip điện thoại, máy tính cầm tay và điện thoại bị che một phần từ góc camera mục tiêu. Giữ riêng bộ kiểm thử, gán khung cho hai loại vật và đo trước/sau khi huấn luyện bổ sung. |
-| 6. Đo mục tiêu khoảng 1 giây và 85–95% | Đang nghiên cứu | Đo từ lúc điện thoại nhìn thấy đến lúc chuông hiện trên laptop. Báo cáo tỷ lệ phát hiện đúng sự kiện, tỷ lệ cảnh báo đúng và độ trễ trên clip độc lập. So sánh bản 1,5 giây với cấu hình nhanh. |
-| 7. Đưa Pose và người que lên website | Có nguyên mẫu ngoại tuyến | Trả tọa độ khớp qua WebSocket, vẽ lên video và liên kết với ID theo dõi. Kiểm thử tay bị che và nhiều người gần cùng một vật thể. |
-| 8. Phân tích chuỗi hành động | Dự kiến | Gán nhãn đoạn viết bài và đoạn tương tác với điện thoại. Dùng vị trí tay, vật thể và ID để so sánh bộ luật theo thời gian với LSTM. Hiển thị trạng thái thiếu dữ liệu khi tín hiệu không đủ. |
-| 9. Mở rộng phạm vi triển khai | Dự kiến | Thử thêm tín hiệu quay đầu để hỗ trợ xem lại, đo tải nhiều camera và đánh giá phương án cloud sau khi bản LAN đã được kiểm thử. |
+| 1. Dựng fullstack | Đã chạy | Frontend, backend, PostgreSQL, RabbitMQ và AI chạy trực tiếp trên Windows. |
+| 2. Kết nối webcam, RTSP và LAN | Đã thử trên bản demo | Webcam qua HTTPS LAN và RTSP mô phỏng qua MediaMTX/FFmpeg. Còn cần đo trên camera phòng thi thật và nhiều luồng đồng thời. |
+| 3. Cảnh báo và ảnh bằng chứng | Đã chạy | Cấu hình triển khai xác nhận **1,5 giây**, chọn khung JPEG và gửi ngay sau khi xác nhận. |
+| 4. Kiểm thử YOLO hiện tại | Đã đo | Có kết quả 7 video mẫu, 2.059 khung hình và phép phát lại cảnh báo. |
+| 5. Phân biệt điện thoại với máy tính cầm tay | **Đang chuẩn bị dữ liệu** | Đã gán khung nhãn cho 23 khung hình từ 7 clip, gồm 2 khung điện thoại chỉ lộ mép. Đã thu thập ảnh tham khảo Wikimedia Commons, COCO128 và chuẩn bị script tạo dữ liệu, script đánh giá. Còn cần chốt nguồn và nhãn huấn luyện, huấn luyện bổ sung và đo trên tập giữ riêng. |
+| 6. Đo tốc độ và chất lượng cảnh báo | Có kết quả thử ban đầu | Đã mô phỏng cấu hình nhanh. Còn thiếu phép đo đến chuông trên laptop và đánh giá tỷ lệ phát hiện đúng, cảnh báo đúng trên dữ liệu độc lập. |
+| 7. Pose và phân tích tương tác | Có nguyên mẫu ngoại tuyến | Đã thử người que và liên kết cổ tay–điện thoại theo ID trên video. Còn thiếu kết quả Pose trực tiếp trên website và tập kiểm thử hành động có nhãn. |
+| 8. LSTM, hướng quay đầu và mở rộng triển khai | Chưa triển khai | Chưa có mô hình LSTM được huấn luyện và đánh giá. Phân tích hướng quay đầu, tải nhiều camera và phương án cloud là các bước sau. |
+
+Các ảnh nguồn, nhãn kiểm thử và bản nháp công cụ của mốc 5 hiện nằm trên máy nghiên cứu. Chưa có trọng số YOLO huấn luyện bổ sung hoặc kết quả so sánh mô hình mới với YOLOv8m.
+
+## Các bước triển khai tiếp theo
+
+### A. Hoàn thành bài toán điện thoại và máy tính cầm tay
+
+1. **Rà soát dữ liệu nguồn.** Ghi nguồn, giấy phép hoặc quyền sử dụng cho từng ảnh, clip. Tìm thêm cảnh quay từ góc camera phòng thi có điện thoại, máy tính cầm tay, hai vật cùng khung và điện thoại bị che. Ghi rõ đâu là cảnh thực tế, cảnh mô phỏng và ảnh tổng hợp.
+2. **Chốt quy tắc gán nhãn.** Gán ô bao riêng cho `phone` và `calculator`. Với điện thoại, ghi mức nhìn rõ, che một phần, chỉ lộ mép hoặc khuất hoàn toàn. Khi không thể định danh chắc chắn, đánh dấu vùng chưa đủ dữ liệu. Kiểm tra lại 23 khung đã gán nhãn trước khi chốt bộ kiểm thử.
+3. **Chia tập theo nguồn.** Giữ nguyên từng clip hoặc buổi quay trong một tập duy nhất. Dùng tập huấn luyện để học, tập xác thực để chọn ngưỡng, tập kiểm thử giữ riêng để so sánh cuối. Ưu tiên bổ sung clip kiểm thử độc lập từ góc lắp camera dự kiến.
+4. **Đo YOLOv8m hiện tại và huấn luyện bản thử.** Chạy mô hình hiện tại trên tập đã gán nhãn, lưu số nhận đúng, bỏ sót và nhầm máy tính thành điện thoại. Sau đó huấn luyện bổ sung YOLO cho hai lớp vật thể và lưu cấu hình, trọng số, nhật ký huấn luyện để có thể lặp lại.
+5. **So sánh và quyết định tích hợp.** Đo hai bản trên đúng cùng tập kiểm thử. Báo cáo tỷ lệ phát hiện điện thoại, số nhầm máy tính thành điện thoại, kết quả của nhóm chỉ lộ mép và thời gian suy luận. **Đầu ra:** bảng so sánh trước–sau có số mẫu cho từng nhóm. Ưu tiên tích hợp bản mới khi nó giảm nhầm máy tính với mức bỏ sót điện thoại chấp nhận được.
+
+### B. Đo tốc độ cảnh báo trên laptop thật
+
+1. Dùng laptop cùng Wi‑Fi và ghi ba mốc thời gian: khung đầu tiên có điện thoại nhìn thấy, backend ghi nhận cảnh báo và trình duyệt hiển thị cảnh báo.
+2. Đo cấu hình **1,5 giây** đang chạy trước. Sau đó thử chế độ nhanh trên cùng kịch bản, với cả cảnh rõ, cảnh vật nhỏ và cảnh có vật dễ nhầm.
+3. Báo cáo riêng **tỷ lệ sự kiện thật được phát hiện**, **tỷ lệ cảnh báo phát ra là đúng**, **cảnh báo nhầm mỗi giờ camera** và **độ trễ đầu cuối**. Ghi cả các ca chậm. **Đầu ra:** số liệu để đánh giá đồng thời mục tiêu gần 1 giây và mức 85–95%, cùng điều kiện camera và Wi‑Fi của phép đo.
+
+### C. Tích hợp Pose và phân tích hành vi
+
+1. **Đưa Pose lên web.** Trả tọa độ và độ tin cậy của khớp qua luồng webcam, rồi vẽ người que trên video. Đo ảnh hưởng đến FPS và độ trễ khi chạy cùng YOLO Detection.
+2. **Ghép khớp và vật thể theo người.** Dùng ID theo dõi để gom khớp theo thời gian. Kiểm tra các cảnh **viết bài cạnh điện thoại**, **đang thao tác với điện thoại**, **hai người cùng gần một vật** và **cổ tay bị che**. Hiển thị trạng thái thiếu dữ liệu khi chưa xác định được người tương tác.
+3. **Đánh giá mô hình chuỗi.** Thu thập clip có nhãn bắt đầu và kết thúc hành động. So sánh YOLO hiện tại, YOLO + Pose + luật theo thời gian và YOLO + Pose + LSTM trên cùng tập kiểm thử. **Đầu ra:** số liệu cho biết Pose và LSTM giúp giảm nhầm lẫn ở tình huống nào.
+4. **Mở rộng sau bản đầu.** Thử ghi nhận hướng quay đầu để giám thị xem lại, kiểm thử nhiều camera đồng thời và đánh giá phương án cloud sau khi bản LAN có kết quả ổn định.
 
 ## Dữ liệu cục bộ
 
