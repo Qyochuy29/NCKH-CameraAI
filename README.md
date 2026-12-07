@@ -54,7 +54,7 @@ Kết quả trên dùng clip mẫu. Cần kiểm thử độc lập trên camera
 | 7. Pose và phân tích tương tác | Có nguyên mẫu ngoại tuyến | Đã thử người que và liên kết cổ tay–điện thoại theo ID trên video. Còn thiếu kết quả Pose trực tiếp trên website và tập kiểm thử hành động có nhãn. |
 | 8. LSTM, hướng quay đầu và mở rộng triển khai | Chưa triển khai | Chưa có mô hình LSTM được huấn luyện và đánh giá. Phân tích hướng quay đầu, tải nhiều camera và phương án cloud là các bước sau. |
 
-Các ảnh nguồn, nhãn kiểm thử và bản nháp công cụ của mốc 5 hiện nằm trên máy nghiên cứu. Chưa có trọng số YOLO huấn luyện bổ sung hoặc kết quả so sánh mô hình mới với YOLOv8m.
+Mốc 5 đã có [script tạo tập dữ liệu YOLO](AI-CAMERA-SYSTEM/ai-service/prepare_device_dataset.py) và [script đánh giá hai mô hình](AI-CAMERA-SYSTEM/ai-service/evaluate_device_detector.py) trong repo. Ảnh nguồn và nhãn kiểm thử hiện lưu trên máy nghiên cứu. Chưa chạy huấn luyện bổ sung và chưa có kết quả so sánh mô hình mới với YOLOv8m.
 
 ## Các bước triển khai tiếp theo
 
